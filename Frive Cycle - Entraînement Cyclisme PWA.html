@@ -1,0 +1,1501 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Frive Cycle — Entraînement Cyclisme Adaptatif</title>
+
+  <!-- Balises PWA pour installation sur Android / iOS -->
+  <meta name="theme-color" content="#EA580C">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Frive Cycle">
+  <meta name="description" content="Application d'entraînement cyclisme adaptative, connectée à Intervals.icu et Supabase.">
+
+  <!-- Police Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#FFF7ED',
+              100: '#FFEDD5',
+              200: '#FED7AA',
+              500: '#F97316',
+              600: '#EA580C',
+              700: '#C2410C',
+              950: '#451A03',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Icônes Lucide -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      background-color: #F8FAFC;
+      color: #1E293B;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Barre de défilement discrète */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+
+    /* Animation douce pour les changements d'onglets */
+    .tab-content {
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Styles personnalisés pour les sliders */
+    input[type="range"] {
+      accent-color: #EA580C;
+    }
+
+    /* Couleurs zones Coggan */
+    .z1 { background-color: #94A3B8; } /* Récupération */
+    .z2 { background-color: #3B82F6; } /* Endurance */
+    .z3 { background-color: #10B981; } /* Tempo */
+    .z4 { background-color: #F59E0B; } /* Seuil */
+    .z5 { background-color: #EA580C; } /* VO2max */
+    .z6 { background-color: #EF4444; } /* Anaérobie */
+    .z7 { background-color: #7C3AED; } /* Neuromusculaire */
+  </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+
+  <!-- Conteneur de notification (Toast) -->
+  <div id="toast-container" class="fixed top-4 right-4 left-4 md:left-auto z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Navigation Latérale (Desktop) -->
+  <aside class="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-slate-200 z-30">
+    <div class="p-6 flex items-center gap-3 border-b border-slate-100">
+      <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm">
+        <i data-lucide="bike" class="w-6 h-6"></i>
+      </div>
+      <div>
+        <h1 class="font-extrabold text-lg text-slate-900 leading-tight">Frive Cycle</h1>
+        <p class="text-xs font-medium text-brand-600">Entraînement adaptatif</p>
+      </div>
+    </div>
+
+    <nav class="flex-1 p-4 space-y-1.5" id="desktop-nav">
+      <button data-tab="today" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all">
+        <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+        Aujourd'hui
+      </button>
+      <button data-tab="plan" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all">
+        <i data-lucide="calendar-days" class="w-5 h-5"></i>
+        Plan de la semaine
+      </button>
+      <button data-tab="profile" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all">
+        <i data-lucide="gauge" class="w-5 h-5"></i>
+        Zones & Profil
+      </button>
+      <button data-tab="connections" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all">
+        <i data-lucide="plug-zap" class="w-5 h-5"></i>
+        Connexions
+      </button>
+    </nav>
+
+    <div class="p-4 m-4 rounded-2xl bg-brand-50 border border-brand-100">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-xs font-bold text-brand-950 uppercase tracking-wider">Statut</span>
+        <span id="sidebar-sync-badge" class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200">
+          Démo
+        </span>
+      </div>
+      <p class="text-xs text-brand-950/70 leading-relaxed" id="sidebar-ftp-info">FTP actuelle : 150 W</p>
+    </div>
+  </aside>
+
+  <!-- En-tête Mobile -->
+  <header class="md:hidden sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-brand-600 text-white flex items-center justify-center shadow-sm">
+        <i data-lucide="bike" class="w-5 h-5"></i>
+      </div>
+      <span class="font-extrabold text-base text-slate-900">Frive Cycle</span>
+    </div>
+    <span id="mobile-sync-badge" class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+      Mode Démo
+    </span>
+  </header>
+
+  <!-- Contenu Principal -->
+  <main class="flex-1 md:ml-64 pb-24 md:pb-10">
+    <div class="max-w-4xl mx-auto p-4 sm:p-6 lg:p-8">
+
+      <!-- ===================================== -->
+      <!-- ONGLET 1 : AUJOURD'HUI (DASHBOARD)    -->
+      <!-- ===================================== -->
+      <section id="tab-today" class="tab-content space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-wider text-brand-600" id="today-date-label">Chargement...</p>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Bonjour ! Prêt à rouler ?</h2>
+          </div>
+          <div class="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span id="last-sync-label">Données locales (Démo)</span>
+          </div>
+        </div>
+
+        <!-- Cartes de forme du jour -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-slate-500">Fraîcheur</span>
+              <i data-lucide="zap" class="w-4 h-4 text-brand-600"></i>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="metric-readiness" class="text-2xl sm:text-3xl font-extrabold text-slate-900">--</span>
+              <span class="text-xs font-semibold text-slate-400">/100</span>
+            </div>
+            <p id="metric-readiness-label" class="text-[11px] font-medium text-emerald-600 mt-1">Optimal</p>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-slate-500">VFC (HRV)</span>
+              <i data-lucide="activity" class="w-4 h-4 text-blue-600"></i>
+            </div>
+            <div class="flex items-baseline gap-1">
+              <span id="metric-hrv" class="text-2xl sm:text-3xl font-extrabold text-slate-900">--</span>
+              <span class="text-xs font-semibold text-slate-400">ms</span>
+            </div>
+            <p class="text-[11px] font-medium text-slate-500 mt-1">Récupération</p>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-slate-500">FC au repos</span>
+              <i data-lucide="heart" class="w-4 h-4 text-rose-500"></i>
+            </div>
+            <div class="flex items-baseline gap-1">
+              <span id="metric-rhr" class="text-2xl sm:text-3xl font-extrabold text-slate-900">--</span>
+              <span class="text-xs font-semibold text-slate-400">bpm</span>
+            </div>
+            <p class="text-[11px] font-medium text-slate-500 mt-1">Au réveil</p>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-slate-500">TSB (Forme)</span>
+              <i data-lucide="trending-up" class="w-4 h-4 text-amber-500"></i>
+            </div>
+            <div class="flex items-baseline gap-1">
+              <span id="metric-tsb" class="text-2xl sm:text-3xl font-extrabold text-slate-900">--</span>
+              <span class="text-xs font-semibold text-slate-400">pts</span>
+            </div>
+            <p id="metric-tsb-sub" class="text-[11px] font-medium text-slate-500 mt-1">CTL -- / ATL --</p>
+          </div>
+        </div>
+
+        <!-- Ressenti fatigue du matin -->
+        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Comment te sens-tu ce matin ?</h3>
+              <p class="text-xs text-slate-500">Note ton niveau de forme (1 = épuisé, 5 = très frais).</p>
+            </div>
+            <div class="flex items-center gap-2" id="fatigue-buttons">
+              <!-- Généré par JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Carte de la séance du jour -->
+        <div id="today-workout-card" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <!-- Injecté par JS -->
+        </div>
+
+        <!-- Bloc Nutrition conseillée -->
+        <div id="today-nutrition-card" class="bg-brand-50 rounded-2xl border border-brand-200/70 p-5">
+          <!-- Injecté par JS -->
+        </div>
+      </section>
+
+      <!-- ===================================== -->
+      <!-- ONGLET 2 : PLAN DE LA SEMAINE         -->
+      <!-- ===================================== -->
+      <section id="tab-plan" class="tab-content hidden space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-wider text-brand-600">Planification adaptative</p>
+            <h2 class="text-2xl font-extrabold text-slate-900">Ma semaine d'entraînement</h2>
+            <p class="text-sm text-slate-500 mt-0.5" id="plan-summary-subtitle">Basée sur tes disponibilités et ton objectif.</p>
+          </div>
+          <button id="btn-generate-week" class="inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white font-semibold text-sm px-5 py-3 rounded-xl shadow-sm transition-all">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            Générer la semaine
+          </button>
+        </div>
+
+        <!-- Résumé volume hebdomadaire -->
+        <div class="grid grid-cols-3 gap-3">
+          <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-sm text-center">
+            <span class="block text-xs font-semibold text-slate-500">Volume total</span>
+            <span id="plan-total-time" class="text-lg sm:text-xl font-extrabold text-slate-900">--</span>
+          </div>
+          <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-sm text-center">
+            <span class="block text-xs font-semibold text-slate-500">Charge (TSS)</span>
+            <span id="plan-total-tss" class="text-lg sm:text-xl font-extrabold text-brand-600">--</span>
+          </div>
+          <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-sm text-center">
+            <span class="block text-xs font-semibold text-slate-500">Séances</span>
+            <span id="plan-total-sessions" class="text-lg sm:text-xl font-extrabold text-slate-900">--</span>
+          </div>
+        </div>
+
+        <!-- Liste des 7 jours -->
+        <div id="plan-days-list" class="space-y-3">
+          <!-- Généré par JS -->
+        </div>
+      </section>
+
+      <!-- ===================================== -->
+      <!-- ONGLET 3 : ZONES & PROFIL             -->
+      <!-- ===================================== -->
+      <section id="tab-profile" class="tab-content hidden space-y-6">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider text-brand-600">Calibration</p>
+          <h2 class="text-2xl font-extrabold text-slate-900">Zones & Profil cycliste</h2>
+          <p class="text-sm text-slate-500 mt-0.5">Ces valeurs servent à calculer tes intensités, ton TSS et tes exports .ZWO.</p>
+        </div>
+
+        <form id="profile-form" class="space-y-6">
+          <!-- Paramètres physiologiques -->
+          <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="user" class="w-4 h-4 text-brand-600"></i>
+              Mes données physiologiques
+            </h3>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1.5">FTP (Watts)</label>
+                <input type="number" id="input-ftp" min="50" max="600" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1.5">FC Max (bpm)</label>
+                <input type="number" id="input-max-hr" min="110" max="230" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1.5">FC Repos (bpm)</label>
+                <input type="number" id="input-resting-hr" min="30" max="110" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1.5">Poids (kg)</label>
+                <input type="number" step="0.1" id="input-weight" min="35" max="160" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1.5">Objectif principal</label>
+                <select id="input-goal" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                  <option value="endurance">Améliorer son endurance (Base)</option>
+                  <option value="ftp">Booster sa FTP (Puissance au seuil)</option>
+                  <option value="cyclo">Préparer une cyclosportive</option>
+                </select>
+              </div>
+              <div class="flex items-end">
+                <div class="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                  <span class="text-xs font-medium text-slate-500">Rapport poids/puissance</span>
+                  <span id="display-wkg" class="text-sm font-extrabold text-brand-600">-- W/kg</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Disponibilités hebdomadaires -->
+          <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="clock" class="w-4 h-4 text-brand-600"></i>
+                Disponibilités (minutes / jour)
+              </h3>
+              <span class="text-xs font-semibold text-slate-500">0 = Repos</span>
+            </div>
+            <div id="availability-sliders" class="space-y-3">
+              <!-- Généré par JS -->
+            </div>
+          </div>
+
+          <div class="flex justify-end">
+            <button type="submit" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white font-semibold text-sm px-6 py-3 rounded-xl shadow-sm transition-all">
+              <i data-lucide="save" class="w-4 h-4"></i>
+              Sauvegarder le profil
+            </button>
+          </div>
+        </form>
+
+        <!-- Tableaux des zones calculées -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+            <h3 class="text-sm font-bold text-slate-900 mb-3">Zones de Puissance (Coggan)</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead>
+                  <tr class="text-slate-400 border-b border-slate-100">
+                    <th class="pb-2 font-semibold">Zone</th>
+                    <th class="pb-2 font-semibold">% FTP</th>
+                    <th class="pb-2 font-semibold text-right">Watts</th>
+                  </tr>
+                </thead>
+                <tbody id="power-zones-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+            <h3 class="text-sm font-bold text-slate-900 mb-3">Zones Cardiaques</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead>
+                  <tr class="text-slate-400 border-b border-slate-100">
+                    <th class="pb-2 font-semibold">Zone</th>
+                    <th class="pb-2 font-semibold">% FC Max</th>
+                    <th class="pb-2 font-semibold text-right">BPM</th>
+                  </tr>
+                </thead>
+                <tbody id="hr-zones-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================== -->
+      <!-- ONGLET 4 : CONNEXIONS                 -->
+      <!-- ===================================== -->
+      <section id="tab-connections" class="tab-content hidden space-y-6">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider text-brand-600">Intégrations</p>
+          <h2 class="text-2xl font-extrabold text-slate-900">Intervals.icu & Supabase</h2>
+          <p class="text-sm text-slate-500 mt-0.5">Connecte tes comptes pour synchroniser tes vraies données. Les clés sont stockées uniquement dans ton navigateur.</p>
+        </div>
+
+        <!-- Intervals.icu -->
+        <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="activity" class="w-5 h-5 text-brand-600"></i>
+                Intervals.icu
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">Importe automatiquement ta VFC (HRV), FC au repos, CTL, ATL et TSB.</p>
+            </div>
+            <span id="intervals-status-badge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Non connecté</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1.5">Athlete ID (ex: i12345)</label>
+              <input type="text" id="intervals-athlete-id" placeholder="i12345" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1.5">API Key</label>
+              <input type="password" id="intervals-api-key" placeholder="Ta clé API Intervals.icu" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500">
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button id="btn-sync-intervals" class="inline-flex items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm px-4 py-2.5 rounded-xl transition-all">
+              <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+              Synchroniser maintenant
+            </button>
+            <button id="btn-load-demo-wellness" class="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm px-4 py-2.5 rounded-xl transition-all">
+              <i data-lucide="flask-conical" class="w-4 h-4"></i>
+              Charger des données de test
+            </button>
+          </div>
+          <div id="intervals-feedback" class="hidden text-xs p-3 rounded-xl border"></div>
+        </div>
+
+        <!-- Supabase -->
+        <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="database" class="w-5 h-5 text-emerald-600"></i>
+                Supabase (Base de données)
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">Sauvegarde ton profil, ton plan et ton historique dans les tables <code class="bg-slate-100 px-1 rounded">rider_profile</code>, <code class="bg-slate-100 px-1 rounded">daily_wellness</code> et <code class="bg-slate-100 px-1 rounded">planned_workouts</code>.</p>
+            </div>
+            <span id="supabase-status-badge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Non configuré</span>
+          </div>
+
+          <div class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1.5">Project URL</label>
+              <input type="url" id="supabase-url" placeholder="https://xxxx.supabase.co" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1.5">Anon Key (Public)</label>
+              <input type="password" id="supabase-anon-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500">
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button id="btn-save-supabase" class="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm px-4 py-2.5 rounded-xl transition-all">
+              <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+              Tester / Sauvegarder
+            </button>
+          </div>
+          <div id="supabase-feedback" class="hidden text-xs p-3 rounded-xl border"></div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Navigation Basse (Mobile) -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30 flex items-center justify-around px-2 py-2 pb-safe" id="mobile-nav">
+    <button data-tab="today" class="nav-btn-mobile flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-semibold">
+      <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+      Aujourd'hui
+    </button>
+    <button data-tab="plan" class="nav-btn-mobile flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-semibold">
+      <i data-lucide="calendar-days" class="w-5 h-5"></i>
+      Plan
+    </button>
+    <button data-tab="profile" class="nav-btn-mobile flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-semibold">
+      <i data-lucide="gauge" class="w-5 h-5"></i>
+      Profil
+    </button>
+    <button data-tab="connections" class="nav-btn-mobile flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-semibold">
+      <i data-lucide="plug-zap" class="w-5 h-5"></i>
+      Connexions
+    </button>
+  </nav>
+
+  <!-- Modale de détail de séance (depuis le Plan) -->
+  <div id="workout-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white w-full max-w-lg rounded-3xl shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="modal-title" class="font-bold text-slate-900">Détail de la séance</h3>
+        <button id="btn-close-modal" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="modal-body" class="p-5 overflow-y-auto space-y-4"></div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ==========================================
+     *  ÉTAT GLOBAL & DONNÉES PAR DÉFAUT (DÉMO)
+     * ==========================================
+     */
+    const STORAGE_KEY = 'frive_cycle_state_v1';
+
+    const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+    const DAY_LABELS = {
+      mon: 'Lundi', tue: 'Mardi', wed: 'Mercredi',
+      thu: 'Jeudi', fri: 'Vendredi', sat: 'Samedi', sun: 'Dimanche'
+    };
+
+    const ZONE_COLORS = {
+      1: '#94A3B8', // Z1 Récup
+      2: '#3B82F6', // Z2 Endurance
+      3: '#10B981', // Z3 Tempo
+      4: '#F59E0B', // Z4 Seuil
+      5: '#EA580C', // Z5 VO2max
+      6: '#EF4444', // Z6 Anaérobie
+      7: '#7C3AED'  // Z7 Neuromusculaire
+    };
+
+    const DEFAULT_STATE = {
+      profile: {
+        ftp: 150,
+        maxHr: 175,
+        restingHr: 55,
+        weightKg: 75.0,
+        goal: 'endurance', // endurance, ftp, cyclo
+        weeklyDays: { mon: 0, tue: 60, wed: 0, thu: 60, fri: 0, sat: 120, sun: 90 }
+      },
+      wellness: {
+        date: new Date().toISOString().split('T')[0],
+        hrv: 64,
+        restingHr: 54,
+        ctl: 42,
+        atl: 48,
+        tsb: -6,
+        fatigueRating: 3,
+        source: 'Démo'
+      },
+      connections: {
+        intervalsAthleteId: '',
+        intervalsApiKey: '',
+        supabaseUrl: '',
+        supabaseAnonKey: ''
+      },
+      workouts: []
+    };
+
+    let state = loadState();
+
+    // Si aucun plan n'existe encore, en générer un par défaut
+    if (!state.workouts || state.workouts.length !== 7) {
+      state.workouts = generateWeeklyPlan(state.profile);
+      saveState();
+    }
+
+    /**
+     * ==========================================
+     *  FONCTIONS UTILITAIRES (STORAGE, TOASTS)
+     * ==========================================
+     */
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(DEFAULT_STATE),
+          ...parsed,
+          profile: { ...DEFAULT_STATE.profile, ...(parsed.profile || {}) },
+          wellness: { ...DEFAULT_STATE.wellness, ...(parsed.wellness || {}) },
+          connections: { ...DEFAULT_STATE.connections, ...(parsed.connections || {}) }
+        };
+      } catch (e) {
+        console.warn('Erreur lecture localStorage:', e);
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Erreur écriture localStorage:', e);
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const bg = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : type === 'info'
+          ? 'bg-slate-800 text-white'
+          : 'bg-emerald-600 text-white';
+
+      el.className = `${bg} px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 pointer-events-auto transition-all`;
+      el.innerHTML = `<span>${message}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        setTimeout(() => el.remove(), 250);
+      }, 3200);
+    }
+
+    function getTodayDayIndex() {
+      // JS: 0=dimanche -> convertir en 0=lundi ... 6=dimanche
+      const d = new Date().getDay();
+      return d === 0 ? 6 : d - 1;
+    }
+
+    function formatDuration(min) {
+      if (!min || min <= 0) return 'Repos';
+      const h = Math.floor(min / 60);
+      const m = min % 60;
+      if (h === 0) return `${m} min`;
+      return m === 0 ? `${h} h` : `${h} h ${m.toString().padStart(2, '0')}`;
+    }
+
+    function getZoneFromPowerRatio(ratio) {
+      if (ratio <= 0.55) return 1;
+      if (ratio <= 0.75) return 2;
+      if (ratio <= 0.90) return 3;
+      if (ratio <= 1.05) return 4;
+      if (ratio <= 1.20) return 5;
+      if (ratio <= 1.50) return 6;
+      return 7;
+    }
+
+    /**
+     * ==========================================
+     *  GÉNÉRATEUR DE SÉANCES & PLAN ADAPTATIF
+     * ==========================================
+     */
+    function buildWorkoutSteps(type, durationMin) {
+      if (durationMin <= 0 || type === 'rest') return [];
+      const totalSec = durationMin * 60;
+      const warmSec = Math.min(600, Math.round(totalSec * 0.15));
+      const coolSec = Math.min(480, Math.round(totalSec * 0.12));
+      const mainSec = Math.max(300, totalSec - warmSec - coolSec);
+
+      if (type === 'recovery') {
+        return [
+          { durationSec: warmSec, powerLow: 0.45, powerHigh: 0.55, label: 'Échauffement doux' },
+          { durationSec: mainSec, powerLow: 0.50, powerHigh: 0.60, label: 'Moulinage Z1/Z2' },
+          { durationSec: coolSec, powerLow: 0.42, powerHigh: 0.50, label: 'Retour au calme' }
+        ];
+      }
+
+      if (type === 'endurance') {
+        return [
+          { durationSec: warmSec, powerLow: 0.50, powerHigh: 0.62, label: 'Mise en route' },
+          { durationSec: mainSec, powerLow: 0.65, powerHigh: 0.72, label: 'Endurance Z2 régulière' },
+          { durationSec: coolSec, powerLow: 0.48, powerHigh: 0.58, label: 'Retour au calme' }
+        ];
+      }
+
+      if (type === 'tempo') {
+        const block = Math.round(mainSec / 3);
+        return [
+          { durationSec: warmSec, powerLow: 0.50, powerHigh: 0.65, label: 'Échauffement' },
+          { durationSec: block, powerLow: 0.80, powerHigh: 0.88, label: 'Bloc Tempo Z3' },
+          { durationSec: Math.round(block * 0.4), powerLow: 0.55, powerHigh: 0.62, label: 'Récupération Z2' },
+          { durationSec: block, powerLow: 0.82, powerHigh: 0.88, label: 'Bloc Tempo Z3' },
+          { durationSec: Math.max(180, mainSec - block * 2 - Math.round(block * 0.4)), powerLow: 0.65, powerHigh: 0.72, label: 'Endurance Z2' },
+          { durationSec: coolSec, powerLow: 0.45, powerHigh: 0.55, label: 'Retour au calme' }
+        ];
+      }
+
+      if (type === 'threshold') {
+        const steps = [{ durationSec: warmSec, powerLow: 0.50, powerHigh: 0.70, label: 'Échauffement progressif' }];
+        const reps = durationMin >= 75 ? 3 : 2;
+        const workSec = Math.round((mainSec * 0.68) / reps);
+        const restSec = Math.round((mainSec * 0.32) / reps);
+        for (let i = 0; i < reps; i++) {
+          steps.push({ durationSec: workSec, powerLow: 0.92, powerHigh: 1.00, label: `Seuil Z4 #${i + 1}` });
+          if (i < reps - 1) {
+            steps.push({ durationSec: restSec, powerLow: 0.50, powerHigh: 0.58, label: 'Récupération Z1' });
+          }
+        }
+        steps.push({ durationSec: coolSec, powerLow: 0.45, powerHigh: 0.55, label: 'Retour au calme' });
+        return steps;
+      }
+
+      // vo2max
+      const steps = [{ durationSec: warmSec, powerLow: 0.50, powerHigh: 0.72, label: 'Échauffement' }];
+      const reps = 4;
+      const workSec = 180;
+      const restSec = 180;
+      for (let i = 0; i < reps; i++) {
+        steps.push({ durationSec: workSec, powerLow: 1.08, powerHigh: 1.15, label: `VO2max #${i + 1}` });
+        steps.push({ durationSec: restSec, powerLow: 0.48, powerHigh: 0.55, label: 'Récup active' });
+      }
+      const remaining = Math.max(0, mainSec - reps * (workSec + restSec));
+      if (remaining >= 180) {
+        steps.push({ durationSec: remaining, powerLow: 0.64, powerHigh: 0.70, label: 'Endurance Z2' });
+      }
+      steps.push({ durationSec: coolSec, powerLow: 0.45, powerHigh: 0.55, label: 'Retour au calme' });
+      return steps;
+    }
+
+    function calculateTSS(steps) {
+      if (!steps || steps.length === 0) return 0;
+      let weightedSum = 0;
+      let totalSec = 0;
+      steps.forEach(s => {
+        const avgIf = (s.powerLow + s.powerHigh) / 2;
+        weightedSum += (s.durationSec * avgIf * avgIf);
+        totalSec += s.durationSec;
+      });
+      if (totalSec === 0) return 0;
+      return Math.round((weightedSum / 3600) * 100);
+    }
+
+    function calculateNutrition(workout) {
+      if (!workout || workout.type === 'rest' || workout.durationMin <= 0) {
+        return { carbs: 0, water: 500, sodium: 200, note: 'Journée de repos : hydratation régulière et alimentation équilibrée.' };
+      }
+      const d = workout.durationMin;
+      const isIntense = ['tempo', 'threshold', 'vo2max'].includes(workout.type);
+      let carbs = 30;
+      if (d >= 120) carbs = isIntense ? 75 : 60;
+      else if (d >= 75) carbs = isIntense ? 60 : 45;
+      else if (isIntense) carbs = 40;
+      else carbs = 20;
+
+      const water = isIntense ? 700 : 550;
+      const sodium = isIntense ? 600 : 400;
+      const note = d >= 90
+        ? 'Commence à t’alimenter dès les 20 premières minutes par petites gorgées.'
+        : 'Une boisson légèrement sucrée ou de l’eau claire suffit selon la chaleur.';
+
+      return { carbs, water, sodium, note };
+    }
+
+    function generateWeeklyPlan(profile) {
+      const goal = profile.goal || 'endurance';
+      const activeDays = DAY_KEYS.filter(k => (profile.weeklyDays[k] || 0) >= 20);
+
+      // Modèle de séances selon l'objectif
+      let template = ['endurance', 'tempo', 'endurance', 'threshold', 'recovery'];
+      if (goal === 'ftp') {
+        template = ['threshold', 'vo2max', 'endurance', 'threshold', 'recovery'];
+      } else if (goal === 'cyclo') {
+        template = ['tempo', 'threshold', 'endurance', 'endurance', 'recovery'];
+      }
+
+      const titles = {
+        rest: 'Repos & Récupération',
+        recovery: 'Décrassage Z1/Z2',
+        endurance: 'Endurance Fondamentale Z2',
+        tempo: 'Rythme Tempo Z3',
+        threshold: 'Puissance au Seuil (Z4)',
+        vo2max: 'Développement VO2max (Z5)'
+      };
+
+      const descriptions = {
+        rest: 'Journée off pour laisser ton organisme assimiler les séances précédentes.',
+        recovery: 'Séance très légère à cadence souple (90-95 rpm) pour activer la circulation.',
+        endurance: 'Sortie régulière en aisance respiratoire pour construire ton socle aérobie.',
+        tempo: 'Blocs soutenus en Z3 pour habituer tes muscles à une allure de croisière dynamique.',
+        threshold: 'Intervalles à l’approche de ta FTP pour repousser ta limite lactique.',
+        vo2max: 'Efforts courts et intenses en Z5 pour stimuler ta capacité cardiaque maximale.'
+      };
+
+      let activeIndex = 0;
+      return DAY_KEYS.map((dayKey, idx) => {
+        const min = Number(profile.weeklyDays[dayKey] || 0);
+        if (min < 20) {
+          return {
+            id: `w-${dayKey}-${Date.now()}`,
+            dayKey,
+            dayLabel: DAY_LABELS[dayKey],
+            title: titles.rest,
+            type: 'rest',
+            durationMin: 0,
+            tss: 0,
+            description: descriptions.rest,
+            steps: [],
+            status: 'planned'
+          };
+        }
+
+        // Dernière grosse sortie du week-end -> endurance si >= 90min
+        let type = template[activeIndex % template.length];
+        if ((dayKey === 'sat' || dayKey === 'sun') && min >= 90 && goal !== 'ftp') {
+          type = 'endurance';
+        }
+        activeIndex++;
+
+        const steps = buildWorkoutSteps(type, min);
+        return {
+          id: `w-${dayKey}-${idx}-${Date.now()}`,
+          dayKey,
+          dayLabel: DAY_LABELS[dayKey],
+          title: titles[type],
+          type,
+          durationMin: min,
+          tss: calculateTSS(steps),
+          description: descriptions[type],
+          steps,
+          status: 'planned'
+        };
+      });
+    }
+
+    /**
+     * ==========================================
+     *  EXPORT .ZWO (XML Zwift / Home-trainer)
+     * ==========================================
+     */
+    function exportWorkoutToZWO(workout) {
+      if (!workout || !workout.steps || workout.steps.length === 0) {
+        showToast('Aucune séance à exporter pour ce jour.', 'info');
+        return;
+      }
+
+      const stepsXml = workout.steps.map(step => {
+        const pLow = step.powerLow.toFixed(2);
+        const pHigh = step.powerHigh.toFixed(2);
+        const dur = Math.round(step.durationSec);
+        if (Math.abs(step.powerHigh - step.powerLow) > 0.04) {
+          return `    <Ramp Duration="${dur}" PowerLow="${pLow}" PowerHigh="${pHigh}"/>`;
+        }
+        return `    <SteadyState Duration="${dur}" Power="${pHigh}"/>`;
+      }).join('\n');
+
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>Frive Cycle</author>
+  <name>${workout.title.replace(/&/g, '&amp;')}</name>
+  <description>${(workout.description || '').replace(/&/g, '&amp;')} (FTP ref: ${state.profile.ftp}W)</description>
+  <sportType>bike</sportType>
+  <workout>
+${stepsXml}
+  </workout>
+</workout_file>`;
+
+      const blob = new Blob([xml], { type: 'application/xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safeName = workout.title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      a.href = url;
+      a.download = `frive-${safeName}.zwo`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Fichier ${a.download} téléchargé !`);
+    }
+
+    /**
+     * ==========================================
+     *  RENDU GRAPHIQUE DES BLOCS (BARRES)
+     * ==========================================
+     */
+    function renderWorkoutChart(steps, heightClass = 'h-24') {
+      if (!steps || steps.length === 0) {
+        return `<div class="${heightClass} rounded-xl bg-slate-100 flex items-center justify-center text-xs font-semibold text-slate-400">Journée de repos</div>`;
+      }
+      const totalSec = steps.reduce((acc, s) => acc + s.durationSec, 0);
+      const maxPower = 1.25;
+
+      const bars = steps.map(s => {
+        const widthPct = (s.durationSec / totalSec) * 100;
+        const avgPower = (s.powerLow + s.powerHigh) / 2;
+        const heightPct = Math.min(100, Math.max(20, (avgPower / maxPower) * 100));
+        const zone = getZoneFromPowerRatio(avgPower);
+        const color = ZONE_COLORS[zone];
+        const watts = Math.round(avgPower * state.profile.ftp);
+        return `
+          <div class="h-full flex items-end group relative" style="width:${widthPct}%">
+            <div class="w-full rounded-t-sm transition-all opacity-90 hover:opacity-100" style="height:${heightPct}%; background-color:${color};" title="${s.label} — ${Math.round(s.durationSec / 60)} min @ ~${watts}W (Z${zone})"></div>
+          </div>`;
+      }).join('');
+
+      return `<div class="${heightClass} w-full flex items-end gap-0.5 pt-2 border-b border-slate-200">${bars}</div>`;
+    }
+
+    /**
+     * ==========================================
+     *  ACTIONS SÉANCE (ADAPTER / TERMINER)
+     * ==========================================
+     */
+    function adaptWorkoutForFatigue(index) {
+      const w = state.workouts[index];
+      if (!w || w.type === 'rest') return;
+      const newDur = Math.max(30, Math.min(w.durationMin, 60));
+      const newSteps = buildWorkoutSteps('recovery', newDur);
+      w.title = 'Récupération adaptée (Fatigue)';
+      w.type = 'recovery';
+      w.durationMin = newDur;
+      w.steps = newSteps;
+      w.tss = calculateTSS(newSteps);
+      w.description = 'Séance allégée automatiquement en Z1/Z2 pour privilégier ta récupération.';
+      w.status = 'adapted';
+      saveState();
+      renderToday();
+      renderPlan();
+      showToast('Séance adaptée en mode récupération !', 'info');
+      syncWorkoutToSupabase(w);
+    }
+
+    function markWorkoutCompleted(index) {
+      const w = state.workouts[index];
+      if (!w) return;
+      w.status = 'completed';
+      saveState();
+      renderToday();
+      renderPlan();
+      showToast('Bravo ! Séance marquée comme réalisée.');
+      syncWorkoutToSupabase(w);
+    }
+
+    /**
+     * ==========================================
+     *  RENDU ONGLET 1 : AUJOURD'HUI
+     * ==========================================
+     */
+    function renderToday() {
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+      document.getElementById('today-date-label').textContent = dateStr;
+
+      const w = state.wellness;
+      // Calcul score de fraîcheur (simple et lisible : basé sur TSB, HRV et ressenti)
+      let readiness = 75 + Math.round((w.tsb || 0) * 1.1) + ((w.fatigueRating - 3) * 6);
+      readiness = Math.max(25, Math.min(99, readiness));
+
+      document.getElementById('metric-readiness').textContent = readiness;
+      const rLabel = document.getElementById('metric-readiness-label');
+      if (readiness >= 75) {
+        rLabel.textContent = 'Forme optimale';
+        rLabel.className = 'text-[11px] font-medium text-emerald-600 mt-1';
+      } else if (readiness >= 55) {
+        rLabel.textContent = 'Forme correcte';
+        rLabel.className = 'text-[11px] font-medium text-amber-600 mt-1';
+      } else {
+        rLabel.textContent = 'Fatigue détectée';
+        rLabel.className = 'text-[11px] font-medium text-rose-600 mt-1';
+      }
+
+      document.getElementById('metric-hrv').textContent = w.hrv ?? '--';
+      document.getElementById('metric-rhr').textContent = w.restingHr ?? '--';
+      document.getElementById('metric-tsb').textContent = w.tsb > 0 ? `+${w.tsb}` : w.tsb;
+      document.getElementById('metric-tsb-sub').textContent = `CTL ${w.ctl ?? '--'} / ATL ${w.atl ?? '--'}`;
+      document.getElementById('last-sync-label').textContent = `Source : ${w.source || 'Démo'}`;
+
+      // Boutons ressenti fatigue
+      const fatigueContainer = document.getElementById('fatigue-buttons');
+      fatigueContainer.innerHTML = [1, 2, 3, 4, 5].map(val => {
+        const active = w.fatigueRating === val;
+        return `<button type="button" data-fatigue="${val}" class="w-9 h-9 rounded-xl text-sm font-bold transition-all ${
+          active
+            ? 'bg-brand-600 text-white shadow-sm scale-105'
+            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+        }">${val}</button>`;
+      }).join('');
+
+      fatigueContainer.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.wellness.fatigueRating = Number(btn.dataset.fatigue);
+          saveState();
+          renderToday();
+          showToast('Ressenti mis à jour');
+        });
+      });
+
+      // Séance du jour
+      const todayIdx = getTodayDayIndex();
+      const workout = state.workouts[todayIdx];
+      const card = document.getElementById('today-workout-card');
+
+      const statusBadge = workout.status === 'completed'
+        ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">Réalisée</span>'
+        : workout.status === 'adapted'
+          ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700">Adaptée</span>'
+          : '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-brand-100 text-brand-700">Planifiée</span>';
+
+      card.innerHTML = `
+        <div class="p-5 sm:p-6 space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2 mb-1">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Séance du jour</span>
+                ${statusBadge}
+              </div>
+              <h3 class="text-xl font-extrabold text-slate-900">${workout.title}</h3>
+              <p class="text-sm text-slate-500 mt-1">${workout.description}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-lg font-extrabold text-slate-900">${formatDuration(workout.durationMin)}</div>
+              <div class="text-xs font-bold text-brand-600">${workout.tss} TSS</div>
+            </div>
+          </div>
+
+          ${renderWorkoutChart(workout.steps, 'h-28')}
+
+          ${workout.steps.length > 0 ? `
+          <div class="flex flex-wrap gap-2 pt-2">
+            ${workout.type !== 'recovery' && workout.status !== 'completed' ? `
+              <button id="btn-adapt-today" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold text-xs px-4 py-2.5 rounded-xl transition-all">
+                <i data-lucide="feather" class="w-4 h-4"></i>
+                Adapter (Fatigue)
+              </button>` : ''}
+            ${workout.status !== 'completed' ? `
+              <button id="btn-complete-today" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-all">
+                <i data-lucide="check" class="w-4 h-4"></i>
+                Marquer comme réalisée
+              </button>` : ''}
+            <button id="btn-export-today" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-all">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              Exporter .ZWO
+            </button>
+          </div>` : ''}
+        </div>
+      `;
+
+      const btnAdapt = document.getElementById('btn-adapt-today');
+      if (btnAdapt) btnAdapt.addEventListener('click', () => adaptWorkoutForFatigue(todayIdx));
+
+      const btnComplete = document.getElementById('btn-complete-today');
+      if (btnComplete) btnComplete.addEventListener('click', () => markWorkoutCompleted(todayIdx));
+
+      const btnExport = document.getElementById('btn-export-today');
+      if (btnExport) btnExport.addEventListener('click', () => exportWorkoutToZWO(workout));
+
+      // Nutrition
+      const nut = calculateNutrition(workout);
+      document.getElementById('today-nutrition-card').innerHTML = `
+        <div class="flex items-center gap-2 mb-3">
+          <i data-lucide="apple" class="w-5 h-5 text-brand-600"></i>
+          <h3 class="text-sm font-bold text-brand-950">Nutrition conseillée pour cette séance</h3>
+        </div>
+        <div class="grid grid-cols-3 gap-3 mb-3">
+          <div class="bg-white/80 rounded-xl p-3 text-center">
+            <span class="block text-[11px] font-semibold text-slate-500">Glucides</span>
+            <span class="text-base font-extrabold text-brand-700">${nut.carbs} g/h</span>
+          </div>
+          <div class="bg-white/80 rounded-xl p-3 text-center">
+            <span class="block text-[11px] font-semibold text-slate-500">Eau</span>
+            <span class="text-base font-extrabold text-blue-600">${nut.water} ml/h</span>
+          </div>
+          <div class="bg-white/80 rounded-xl p-3 text-center">
+            <span class="block text-[11px] font-semibold text-slate-500">Sodium</span>
+            <span class="text-base font-extrabold text-slate-700">${nut.sodium} mg/h</span>
+          </div>
+        </div>
+        <p class="text-xs text-brand-950/75">${nut.note}</p>
+      `;
+
+      lucide.createIcons();
+    }
+
+    /**
+     * ==========================================
+     *  RENDU ONGLET 2 : PLAN HEBDOMADAIRE
+     * ==========================================
+     */
+    function renderPlan() {
+      const totalMin = state.workouts.reduce((sum, w) => sum + w.durationMin, 0);
+      const totalTss = state.workouts.reduce((sum, w) => sum + w.tss, 0);
+      const totalSessions = state.workouts.filter(w => w.type !== 'rest').length;
+
+      document.getElementById('plan-total-time').textContent = formatDuration(totalMin);
+      document.getElementById('plan-total-tss').textContent = `${totalTss} TSS`;
+      document.getElementById('plan-total-sessions').textContent = totalSessions;
+
+      const todayIdx = getTodayDayIndex();
+      const list = document.getElementById('plan-days-list');
+      list.innerHTML = state.workouts.map((w, idx) => {
+        const isToday = idx === todayIdx;
+        const badge = w.status === 'completed'
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">Réalisée</span>'
+          : w.status === 'adapted'
+            ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">Adaptée</span>'
+            : w.type === 'rest'
+              ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">Repos</span>'
+              : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-100 text-brand-700">Planifiée</span>';
+
+        return `
+          <div data-workout-idx="${idx}" class="plan-row bg-white p-4 rounded-2xl border ${isToday ? 'border-brand-400 ring-1 ring-brand-200' : 'border-slate-200/80'} shadow-sm hover:border-brand-300 transition-all cursor-pointer flex items-center gap-4">
+            <div class="w-16 shrink-0">
+              <div class="text-xs font-extrabold ${isToday ? 'text-brand-600' : 'text-slate-900'}">${w.dayLabel}</div>
+              <div class="text-[11px] font-semibold text-slate-400">${isToday ? "Aujourd'hui" : formatDuration(w.durationMin)}</div>
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h4 class="text-sm font-bold text-slate-900 truncate">${w.title}</h4>
+                ${badge}
+              </div>
+              <div class="mt-1.5">
+                ${w.steps.length > 0 ? renderWorkoutChart(w.steps, 'h-8') : '<div class="h-2 rounded-full bg-slate-100"></div>'}
+              </div>
+            </div>
+
+            <div class="text-right shrink-0 w-14">
+              <div class="text-xs font-extrabold text-slate-800">${w.tss > 0 ? w.tss : '-'}</div>
+              <div class="text-[10px] font-semibold text-slate-400">TSS</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      list.querySelectorAll('.plan-row').forEach(row => {
+        row.addEventListener('click', () => openWorkoutModal(Number(row.dataset.workoutIdx)));
+      });
+    }
+
+    function openWorkoutModal(idx) {
+      const w = state.workouts[idx];
+      const modal = document.getElementById('workout-modal');
+      document.getElementById('modal-title').textContent = `${w.dayLabel} — ${w.title}`;
+      const body = document.getElementById('modal-body');
+
+      body.innerHTML = `
+        <p class="text-sm text-slate-600">${w.description}</p>
+        <div class="flex items-center gap-4 text-xs font-bold text-slate-700">
+          <span>Durée : ${formatDuration(w.durationMin)}</span>
+          <span class="text-brand-600">Charge : ${w.tss} TSS</span>
+        </div>
+        ${renderWorkoutChart(w.steps, 'h-24')}
+        ${w.steps.length > 0 ? `
+        <div class="flex flex-wrap gap-2 pt-2">
+          ${w.type !== 'recovery' && w.status !== 'completed' ? `
+            <button id="modal-adapt-btn" class="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold text-xs px-3.5 py-2.5 rounded-xl">
+              <i data-lucide="feather" class="w-4 h-4"></i> Adapter (Fatigue)
+            </button>` : ''}
+          <button id="modal-export-btn" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-3.5 py-2.5 rounded-xl">
+            <i data-lucide="download" class="w-4 h-4"></i> Exporter .ZWO
+          </button>
+        </div>` : ''}
+      `;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+
+      const btnAdapt = document.getElementById('modal-adapt-btn');
+      if (btnAdapt) btnAdapt.onclick = () => { adaptWorkoutForFatigue(idx); openWorkoutModal(idx); };
+      const btnExport = document.getElementById('modal-export-btn');
+      if (btnExport) btnExport.onclick = () => exportWorkoutToZWO(w);
+    }
+
+    /**
+     * ==========================================
+     *  RENDU ONGLET 3 : ZONES & PROFIL
+     * ==========================================
+     */
+    function renderProfile() {
+      const p = state.profile;
+      document.getElementById('input-ftp').value = p.ftp;
+      document.getElementById('input-max-hr').value = p.maxHr;
+      document.getElementById('input-resting-hr').value = p.restingHr;
+      document.getElementById('input-weight').value = p.weightKg;
+      document.getElementById('input-goal').value = p.goal;
+      document.getElementById('sidebar-ftp-info').textContent = `FTP actuelle : ${p.ftp} W`;
+
+      const wkg = (p.ftp / p.weightKg).toFixed(2);
+      document.getElementById('display-wkg').textContent = `${wkg} W/kg`;
+
+      // Sliders disponibilités
+      const container = document.getElementById('availability-sliders');
+      container.innerHTML = DAY_KEYS.map(day => {
+        const val = p.weeklyDays[day] || 0;
+        return `
+          <div class="flex items-center gap-3">
+            <span class="w-20 text-xs font-bold text-slate-700">${DAY_LABELS[day]}</span>
+            <input type="range" min="0" max="180" step="15" value="${val}" data-day="${day}" class="avail-slider flex-1">
+            <span id="avail-label-${day}" class="w-16 text-right text-xs font-extrabold ${val > 0 ? 'text-brand-600' : 'text-slate-400'}">${val > 0 ? `${val} min` : 'Repos'}</span>
+          </div>
+        `;
+      }).join('');
+
+      container.querySelectorAll('.avail-slider').forEach(slider => {
+        slider.addEventListener('input', () => {
+          const day = slider.dataset.day;
+          const v = Number(slider.value);
+          const lbl = document.getElementById(`avail-label-${day}`);
+          lbl.textContent = v > 0 ? `${v} min` : 'Repos';
+          lbl.className = `w-16 text-right text-xs font-extrabold ${v > 0 ? 'text-brand-600' : 'text-slate-400'}`;
+        });
+      });
+
+      renderZonesTables(p.ftp, p.maxHr);
+    }
+
+    function renderZonesTables(ftp, maxHr) {
+      const pZones = [
+        { z: 'Z1 Récupération', range: '< 55%', min: 0, max: Math.round(ftp * 0.55), c: ZONE_COLORS[1] },
+        { z: 'Z2 Endurance', range: '56 - 75%', min: Math.round(ftp * 0.56), max: Math.round(ftp * 0.75), c: ZONE_COLORS[2] },
+        { z: 'Z3 Tempo', range: '76 - 90%', min: Math.round(ftp * 0.76), max: Math.round(ftp * 0.90), c: ZONE_COLORS[3] },
+        { z: 'Z4 Seuil', range: '91 - 105%', min: Math.round(ftp * 0.91), max: Math.round(ftp * 1.05), c: ZONE_COLORS[4] },
+        { z: 'Z5 VO2max', range: '106 - 120%', min: Math.round(ftp * 1.06), max: Math.round(ftp * 1.20), c: ZONE_COLORS[5] },
+        { z: 'Z6 Anaérobie', range: '121 - 150%', min: Math.round(ftp * 1.21), max: Math.round(ftp * 1.50), c: ZONE_COLORS[6] },
+        { z: 'Z7 Neuromusc.', range: '> 150%', min: Math.round(ftp * 1.51), max: 'Max', c: ZONE_COLORS[7] }
+      ];
+
+      document.getElementById('power-zones-tbody').innerHTML = pZones.map(row => `
+        <tr>
+          <td class="py-2 font-semibold text-slate-700 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full" style="background-color:${row.c}"></span>
+            ${row.z}
+          </td>
+          <td class="py-2 text-slate-500">${row.range}</td>
+          <td class="py-2 text-right font-bold text-slate-900">${row.min} - ${row.max} W</td>
+        </tr>
+      `).join('');
+
+      const hrZones = [
+        { z: 'Z1 Récupération', range: '50 - 60%', min: Math.round(maxHr * 0.50), max: Math.round(maxHr * 0.60), c: ZONE_COLORS[1] },
+        { z: 'Z2 Endurance', range: '61 - 70%', min: Math.round(maxHr * 0.61), max: Math.round(maxHr * 0.70), c: ZONE_COLORS[2] },
+        { z: 'Z3 Tempo', range: '71 - 80%', min: Math.round(maxHr * 0.71), max: Math.round(maxHr * 0.80), c: ZONE_COLORS[3] },
+        { z: 'Z4 Seuil', range: '81 - 90%', min: Math.round(maxHr * 0.81), max: Math.round(maxHr * 0.90), c: ZONE_COLORS[4] },
+        { z: 'Z5 Max', range: '91 - 100%', min: Math.round(maxHr * 0.91), max: maxHr, c: ZONE_COLORS[6] }
+      ];
+
+      document.getElementById('hr-zones-tbody').innerHTML = hrZones.map(row => `
+        <tr>
+          <td class="py-2 font-semibold text-slate-700 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full" style="background-color:${row.c}"></span>
+            ${row.z}
+          </td>
+          <td class="py-2 text-slate-500">${row.range}</td>
+          <td class="py-2 text-right font-bold text-slate-900">${row.min} - ${row.max} bpm</td>
+        </tr>
+      `).join('');
+    }
+
+    /**
+     * ==========================================
+     *  CONNEXIONS (INTERVALS.ICU & SUPABASE)
+     * ==========================================
+     */
+    function renderConnections() {
+      document.getElementById('intervals-athlete-id').value = state.connections.intervalsAthleteId || '';
+      document.getElementById('intervals-api-key').value = state.connections.intervalsApiKey || '';
+      document.getElementById('supabase-url').value = state.connections.supabaseUrl || '';
+      document.getElementById('supabase-anon-key').value = state.connections.supabaseAnonKey || '';
+
+      const iBadge = document.getElementById('intervals-status-badge');
+      if (state.connections.intervalsAthleteId && state.connections.intervalsApiKey) {
+        iBadge.textContent = 'Configuré';
+        iBadge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700';
+      } else {
+        iBadge.textContent = 'Non connecté';
+        iBadge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600';
+      }
+
+      const sBadge = document.getElementById('supabase-status-badge');
+      if (state.connections.supabaseUrl && state.connections.supabaseAnonKey) {
+        sBadge.textContent = 'Configuré';
+        sBadge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700';
+      } else {
+        sBadge.textContent = 'Non configuré';
+        sBadge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600';
+      }
+    }
+
+    async function syncIntervalsICU() {
+      const athleteId = document.getElementById('intervals-athlete-id').value.trim();
+      const apiKey = document.getElementById('intervals-api-key').value.trim();
+      const fb = document.getElementById('intervals-feedback');
+
+      if (!athleteId || !apiKey) {
+        fb.className = 'text-xs p-3 rounded-xl border bg-amber-50 border-amber-200 text-amber-800';
+        fb.textContent = 'Merci de renseigner ton Athlete ID et ta clé API Intervals.icu.';
+        fb.classList.remove('hidden');
+        return;
+      }
+
+      state.connections.intervalsAthleteId = athleteId;
+      state.connections.intervalsApiKey = apiKey;
+      saveState();
+      renderConnections();
+
+      const newest = new Date().toISOString().split('T')[0];
+      const oldestDate = new Date();
+      oldestDate.setDate(oldestDate.getDate() - 7);
+      const oldest = oldestDate.toISOString().split('T')[0];
+
+      const url = `https://intervals.icu/api/v1/athlete/${encodeURIComponent(athleteId)}/wellness?oldest=${oldest}&newest=${newest}`;
+      fb.className = 'text-xs p-3 rounded-xl border bg-slate-50 border-slate-200 text-slate-700';
+      fb.textContent = 'Synchronisation avec Intervals.icu en cours...';
+      fb.classList.remove('hidden');
+
+      try {
+        const res = await fetch(url, {
+          headers: { 'Authorization': 'Basic ' + btoa('API_KEY:' + apiKey) }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!Array.isArray(data) || data.length === 0) throw new Error('Aucune donnée trouvée sur les 7 derniers jours.');
+
+        const latest = data[data.length - 1];
+        const ctl = Math.round(latest.ctl || state.wellness.ctl);
+        const atl = Math.round(latest.atl || state.wellness.atl);
+        state.wellness = {
+          ...state.wellness,
+          date: latest.id || newest,
+          hrv: latest.hrv ? Math.round(latest.hrv) : state.wellness.hrv,
+          restingHr: latest.restingHR || state.wellness.restingHr,
+          ctl,
+          atl,
+          tsb: Math.round(ctl - atl),
+          source: 'Intervals.icu'
+        };
+        saveState();
+        renderToday();
+        updateSyncBadges('Intervals.icu');
+
+        fb.className = 'text-xs p-3 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800';
+        fb.textContent = `Succès ! Données du ${state.wellness.date} synchronisées (VFC: ${state.wellness.hrv} ms, FC repos: ${state.wellness.restingHr} bpm, TSB: ${state.wellness.tsb}).`;
+        showToast('Données Intervals.icu synchronisées !');
+      } catch (err) {
+        fb.className = 'text-xs p-3 rounded-xl border bg-rose-50 border-rose-200 text-rose-800';
+        fb.textContent = `Impossible de contacter Intervals.icu (${err.message}). Vérifie ton ID/Clé API ou les restrictions CORS de ton navigateur. Tu peux utiliser "Charger des données de test" en attendant.`;
+      }
+    }
+
+    async function syncWorkoutToSupabase(workout) {
+      const { supabaseUrl, supabaseAnonKey } = state.connections;
+      if (!supabaseUrl || !supabaseAnonKey) return;
+      try {
+        await fetch(`${supabaseUrl.replace(/\/$/, '')}/rest/v1/planned_workouts`, {
+          method: 'POST',
+          headers: {
+            'apikey': supabaseAnonKey,
+            'Authorization': `Bearer ${supabaseAnonKey}`,
+            'Content-Type': 'application/json',
+            'Prefer': 'return=minimal'
+          },
+          body: JSON.stringify({
+            workout_date: new Date().toISOString().split('T')[0],
+            title: workout.title,
+            workout_type: workout.type,
+            duration_min: workout.durationMin,
+            estimated_tss: workout.tss,
+            description: workout.description,
+            steps: workout.steps,
+            status: workout.status
+          })
+        });
+      } catch (e) {
+        console.warn('Sync Supabase ignorée:', e);
+      }
+    }
+
+    async function testAndSaveSupabase() {
+      const url = document.getElementById('supabase-url').value.trim().replace(/\/$/, '');
+      const key = document.getElementById('supabase-anon-key').value.trim();
+      const fb = document.getElementById('supabase-feedback');
+
+      if (!url || !key) {
+        fb.className = 'text-xs p-3 rounded-xl border bg-amber-50 border-amber-200 text-amber-800';
+        fb.textContent = 'Merci de renseigner le Project URL et la clé Anon Key.';
+        fb.classList.remove('hidden');
+        return;
+      }
+
+      state.connections.supabaseUrl = url;
+      state.connections.supabaseAnonKey = key;
+      saveState();
+      renderConnections();
+
+      fb.className = 'text-xs p-3 rounded-xl border bg-slate-50 border-slate-200 text-slate-700';
+      fb.textContent = 'Test de connexion vers Supabase...';
+      fb.classList.remove('hidden');
+
+      try {
+        const res = await fetch(`${url}/rest/v1/rider_profile?select=*&limit=1`, {
+          headers: { 'apikey': key, 'Authorization': `Bearer ${key}` }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        fb.className = 'text-xs p-3 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800';
+        fb.textContent = 'Connexion réussie ! La table rider_profile est accessible.';
+        showToast('Supabase connecté !');
+      } catch (err) {
+        fb.className = 'text-xs p-3 rounded-xl border bg-rose-50 border-rose-200 text-rose-800';
+        fb.textContent = `Erreur de connexion (${err.message}). Vérifie l'URL, la clé Anon Key et que les tables SQL (et règles RLS) sont créées.`;
+      }
+    }
+
+    function updateSyncBadges(label) {
+      document.getElementById('sidebar-sync-badge').textContent = label;
+      document.getElementById('mobile-sync-badge').textContent = label;
+    }
+
+    /**
+     * ==========================================
+     *  NAVIGATION & INITIALISATION
+     * ==========================================
+     */
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-content').forEach(s => s.classList.add('hidden'));
+      document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+
+      // Desktop nav
+      document.querySelectorAll('#desktop-nav .nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabId;
+        btn.className = active
+          ? 'nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold bg-brand-50 text-brand-700 transition-all'
+          : 'nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition-all';
+      });
+
+      // Mobile nav
+      document.querySelectorAll('#mobile-nav .nav-btn-mobile').forEach(btn => {
+        const active = btn.dataset.tab === tabId;
+        btn.className = active
+          ? 'nav-btn-mobile flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold text-brand-600 bg-brand-50'
+          : 'nav-btn-mobile flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-500';
+      });
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      // Écouteurs de navigation
+      document.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Générer la semaine
+      document.getElementById('btn-generate-week').addEventListener('click', () => {
+        state.workouts = generateWeeklyPlan(state.profile);
+        saveState();
+        renderPlan();
+        renderToday();
+        showToast('Nouveau plan hebdomadaire généré !');
+      });
+
+      // Sauvegarder le profil
+      document.getElementById('profile-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        state.profile.ftp = Number(document.getElementById('input-ftp').value);
+        state.profile.maxHr = Number(document.getElementById('input-max-hr').value);
+        state.profile.restingHr = Number(document.getElementById('input-resting-hr').value);
+        state.profile.weightKg = Number(document.getElementById('input-weight').value);
+        state.profile.goal = document.getElementById('input-goal').value;
+
+        document.querySelectorAll('.avail-slider').forEach(sl => {
+          state.profile.weeklyDays[sl.dataset.day] = Number(sl.value);
+        });
+
+        saveState();
+        renderProfile();
+        renderToday();
+        showToast('Profil et zones sauvegardés !');
+      });
+
+      // Connexions
+      document.getElementById('btn-sync-intervals').addEventListener('click', syncIntervalsICU);
+      document.getElementById('btn-load-demo-wellness').addEventListener('click', () => {
+        state.wellness = {
+          date: new Date().toISOString().split('T')[0],
+          hrv: Math.floor(55 + Math.random() * 25),
+          restingHr: Math.floor(49 + Math.random() * 8),
+          ctl: 46,
+          atl: 41,
+          tsb: 5,
+          fatigueRating: 4,
+          source: 'Démo (Test)'
+        };
+        saveState();
+        renderToday();
+        updateSyncBadges('Test');
+        showToast('Données de test chargées !', 'info');
+      });
+      document.getElementById('btn-save-supabase').addEventListener('click', testAndSaveSupabase);
+
+      // Fermeture modale
+      document.getElementById('btn-close-modal').addEventListener('click', () => {
+        const m = document.getElementById('workout-modal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      });
+
+      // Premier rendu
+      switchTab('today');
+      renderToday();
+      renderPlan();
+      renderProfile();
+      renderConnections();
+      if (state.wellness.source && state.wellness.source !== 'Démo') {
+        updateSyncBadges(state.wellness.source);
+      }
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
