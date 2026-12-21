@@ -154,6 +154,7 @@ input[type="range"] { accent-color: #EA580C; }
       <p class="text-xs font-bold uppercase tracking-wider text-brand-600">Planification adaptative</p>
       <h2 class="text-2xl font-extrabold text-slate-900">Ma semaine d'entraînement</h2>
       <p class="text-sm text-slate-500 mt-0.5" id="plan-summary-subtitle">Basée sur tes disponibilités et ton objectif.</p>
+      <button id="btn-import-activities" class="mt-2 inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs px-3.5 py-2 rounded-xl transition-all"><i data-lucide="download-cloud" class="w-4 h-4"></i>Importer mes sorties</button>
     </div>
     <button id="btn-generate-week" class="inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white font-semibold text-sm px-5 py-3 rounded-xl shadow-sm transition-all">
       <i data-lucide="sparkles" class="w-4 h-4"></i>Générer la semaine
@@ -164,7 +165,19 @@ input[type="range"] { accent-color: #EA580C; }
     <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-sm text-center"><span class="block text-xs font-semibold text-slate-500">Charge (TSS)</span><span id="plan-total-tss" class="text-lg sm:text-xl font-extrabold text-brand-600">--</span></div>
     <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-sm text-center"><span class="block text-xs font-semibold text-slate-500">Séances</span><span id="plan-total-sessions" class="text-lg sm:text-xl font-extrabold text-slate-900">--</span></div>
   </div>
+  <div id="plan-adjust-card" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3"></div>
   <div id="plan-days-list" class="space-y-3"></div>
+  <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+    <h3 class="text-base font-bold text-slate-900 flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-brand-600"></i>Historique des semaines</h3>
+    <div id="history-list" class="space-y-2"></div>
+  </div>
+  <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+    <h3 class="text-base font-bold text-slate-900 flex items-center gap-2"><i data-lucide="brain" class="w-4 h-4 text-brand-600"></i>Analyse du coach (IA)</h3>
+    <p class="text-xs text-slate-500">Analyse ta semaine, ta forme et tes sorties réalisées. Nécessite une clé Gemini dans Connexions.</p>
+    <textarea id="ai-question" rows="2" placeholder="Question facultative (ex : ma semaine est-elle trop chargée ?)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+    <button id="btn-ai-analyze" class="inline-flex items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm px-4 py-2.5 rounded-xl transition-all"><i data-lucide="sparkles" class="w-4 h-4"></i>Analyser ma semaine</button>
+    <div id="ai-output" class="text-sm text-slate-700 space-y-2"></div>
+  </div>
 </section>
 
 <section id="tab-profile" class="tab-content hidden space-y-6">
@@ -281,6 +294,21 @@ input[type="range"] { accent-color: #EA580C; }
     </div>
     <div id="supabase-feedback" class="hidden text-xs p-3 rounded-xl border"></div>
   </div>
+
+  <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2"><i data-lucide="sparkles" class="w-5 h-5 text-brand-600"></i>Coach IA (Gemini)</h3>
+        <p class="text-xs text-slate-500 mt-0.5">Clé gratuite créée dans Google AI Studio. Elle reste dans ce navigateur : à saisir sur chaque appareil.</p>
+      </div>
+      <span id="gemini-status-badge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Non configuré</span>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Clé API Gemini</label><input type="password" id="gemini-key" placeholder="AIza..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500"></div>
+      <div><label class="block text-xs font-semibold text-slate-600 mb-1.5">Modèle</label><input type="text" id="gemini-model" placeholder="gemini-3.5-flash-lite" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500"></div>
+    </div>
+    <button id="btn-save-gemini" class="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm px-4 py-2.5 rounded-xl transition-all"><i data-lucide="check-circle-2" class="w-4 h-4"></i>Enregistrer</button>
+  </div>
 </section>
 
 </div>
@@ -319,9 +347,11 @@ const DEFAULT_STATE = {
     date: new Date().toISOString().split('T')[0],
     hrv: 64, restingHr: 54, ctl: 42, atl: 48, tsb: -6, fatigueRating: 3, source: 'Démo'
   },
-  connections: { intervalsAthleteId: '', intervalsApiKey: '', supabaseUrl: '', supabaseAnonKey: '' },
+  connections: { intervalsAthleteId: '', intervalsApiKey: '', supabaseUrl: '', supabaseAnonKey: '', geminiKey: '', geminiModel: 'gemini-3.5-flash-lite' },
   workouts: [],
-  planWeek: ''
+  planWeek: '',
+  history: [],
+  lastBackfill: ''
 };
 
 let state = loadState();
@@ -337,6 +367,7 @@ function mondayOf(date) {
 function ensureCurrentWeek() {
   const wk = mondayOf();
   if (!state.workouts || state.workouts.length !== 7 || state.planWeek !== wk) {
+    if (state.planWeek && state.workouts && state.workouts.length === 7) updateHistory();
     state.workouts = generateWeeklyPlan(state.profile);
     state.planWeek = wk;
     saveState();
@@ -711,6 +742,7 @@ function renderToday() {
   fatigueContainer.querySelectorAll('button').forEach(btn => {
     btn.addEventListener('click', () => {
       state.wellness.fatigueRating = Number(btn.dataset.fatigue);
+      state.wellness.feelingDate = localDateStr(new Date());
       saveState();
       pushWellness();
       renderToday();
@@ -759,6 +791,11 @@ function renderToday() {
             <i data-lucide="check" class="w-4 h-4"></i>
             Marquer comme réalisée
           </button>` : ''}
+        ${workout.status !== 'completed' ? `
+          <button id="btn-move-today" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs px-4 py-2.5 rounded-xl transition-all">
+            <i data-lucide="calendar-clock" class="w-4 h-4"></i>
+            Décaler
+          </button>` : ''}
         <button id="btn-export-today" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-all">
           <i data-lucide="download" class="w-4 h-4"></i>
           Exporter .ZWO
@@ -771,6 +808,8 @@ function renderToday() {
   if (btnAdapt) btnAdapt.addEventListener('click', () => adaptWorkoutForFatigue(todayIdx));
   const btnComplete = document.getElementById('btn-complete-today');
   if (btnComplete) btnComplete.addEventListener('click', () => markWorkoutCompleted(todayIdx));
+  const btnMove = document.getElementById('btn-move-today');
+  if (btnMove) btnMove.addEventListener('click', () => openWorkoutModal(todayIdx));
   const btnExport = document.getElementById('btn-export-today');
   if (btnExport) btnExport.addEventListener('click', () => exportWorkoutToZWO(workout));
 
@@ -800,6 +839,13 @@ function renderPlan() {
   document.getElementById('plan-total-time').textContent = formatDuration(totalMin);
   document.getElementById('plan-total-tss').textContent = `${totalTss} TSS`;
   document.getElementById('plan-total-sessions').textContent = totalSessions;
+  const doneTss = state.workouts.reduce((t, w) => t + (w.actual ? w.actual.tss : 0), 0);
+  document.getElementById('plan-summary-subtitle').textContent = state.workouts.some(w => w.actual)
+    ? `Réalisé cette semaine : ${doneTss} TSS sur ${totalTss} prévus.`
+    : 'Basée sur tes disponibilités et ton objectif.';
+  renderAdjustments();
+  renderHistory();
+  renderAnalysis();
 
   const todayIdx = getTodayDayIndex();
   const list = document.getElementById('plan-days-list');
@@ -827,6 +873,7 @@ function renderPlan() {
           <div class="mt-1.5">
             ${w.steps.length > 0 ? renderWorkoutChart(w.steps, 'h-8') : '<div class="h-2 rounded-full bg-slate-100"></div>'}
           </div>
+          ${w.actual ? actualLineHtml(w) : ''}
         </div>
         <div class="text-right shrink-0 w-14">
           <div class="text-xs font-extrabold text-slate-800">${w.tss > 0 ? w.tss : '-'}</div>
@@ -839,6 +886,452 @@ function renderPlan() {
   list.querySelectorAll('.plan-row').forEach(row => {
     row.addEventListener('click', () => openWorkoutModal(Number(row.dataset.workoutIdx)));
   });
+}
+
+function esc(t) {
+  return String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function swapWorkouts(from, to) {
+  const a = state.workouts[from];
+  const b = state.workouts[to];
+  if (!a || !b || from === to || a.status === 'completed' || b.status === 'completed') return false;
+  const ka = { dayKey: a.dayKey, dayLabel: a.dayLabel, actual: a.actual };
+  const kb = { dayKey: b.dayKey, dayLabel: b.dayLabel, actual: b.actual };
+  state.workouts[from] = { ...b, ...ka };
+  state.workouts[to] = { ...a, ...kb };
+  return true;
+}
+
+function moveWorkout(from, to) {
+  if (!swapWorkouts(from, to)) return;
+  saveState();
+  pushPlan();
+  renderPlan();
+  renderToday();
+  showToast(`Séance déplacée au ${state.workouts[to].dayLabel.toLowerCase()}.`);
+  openWorkoutModal(to);
+}
+
+function moveBlockHtml(idx) {
+  const short = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+  const btns = state.workouts.map((x, i) => {
+    const current = i === idx;
+    const disabled = current || x.status === 'completed';
+    const cls = current ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200';
+    return `<button type="button" data-to="${i}" ${disabled ? 'disabled' : ''} class="move-day-btn px-3 py-2 rounded-lg text-xs font-bold ${cls} ${disabled && !current ? 'opacity-40' : ''}">${short[i]}</button>`;
+  }).join('');
+  return `<div class="pt-3 border-t border-slate-100">
+    <p class="text-xs font-bold text-slate-700 mb-2">Décaler cette séance au jour :</p>
+    <div class="flex flex-wrap gap-1.5">${btns}</div>
+    <p class="text-[11px] text-slate-400 mt-1.5">Si le jour choisi a déjà une séance, les deux sont échangées.</p>
+  </div>`;
+}
+
+function actualLineHtml(w) {
+  const a = w.actual;
+  return `<div class="mt-1.5 text-[11px] font-semibold text-emerald-700">✔ Réalisé : ${formatDuration(a.durationMin)} · ${a.tss} TSS${a.avgWatts ? ' · ' + a.avgWatts + ' W' : ''}</div>`;
+}
+
+function actualBlockHtml(w) {
+  const a = w.actual;
+  if (!a) return '';
+  const diff = (real, plan) => plan > 0 ? ` (prévu ${plan}, ${real >= plan ? '+' : ''}${Math.round((real - plan) / plan * 100)} %)` : '';
+  return `<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900 space-y-1">
+    <div class="font-bold">Sortie réalisée (Intervals.icu)${a.name ? ' — ' + esc(a.name) : ''}</div>
+    <div>Durée : ${formatDuration(a.durationMin)}${w.durationMin > 0 ? ` (prévu ${formatDuration(w.durationMin)})` : ''}</div>
+    <div>Charge : ${a.tss} TSS${diff(a.tss, w.tss)}</div>
+    ${a.distanceKm ? `<div>Distance : ${a.distanceKm} km</div>` : ''}
+    ${a.avgWatts ? `<div>Puissance moyenne : ${a.avgWatts} W</div>` : ''}
+    ${a.avgHr ? `<div>FC moyenne : ${a.avgHr} bpm</div>` : ''}
+  </div>`;
+}
+
+/* ===== AJUSTEMENT DU PLAN ===== */
+function makeRest(i) {
+  Object.assign(state.workouts[i], { title: 'Repos & Récupération', type: 'rest', durationMin: 0, tss: 0, description: 'Journée off pour laisser ton organisme assimiler les séances précédentes.', steps: [], status: 'planned' });
+}
+
+function lightenWorkout(i) {
+  const w = state.workouts[i];
+  const dur = Math.max(30, Math.round(w.durationMin * 0.8 / 5) * 5);
+  const steps = buildWorkoutSteps('endurance', dur);
+  Object.assign(w, { title: 'Endurance allégée (forme basse)', type: 'endurance', durationMin: dur, steps, tss: calculateTSS(steps), description: 'Séance remplacée par de l’endurance douce pour laisser ton corps récupérer.', status: 'adapted' });
+}
+
+function upgradeWorkout(i) {
+  const w = state.workouts[i];
+  const steps = buildWorkoutSteps('tempo', w.durationMin);
+  Object.assign(w, { title: 'Rythme Tempo Z3 (forme haute)', type: 'tempo', steps, tss: calculateTSS(steps), description: 'Séance rendue plus soutenue : tu es frais, profites-en pour travailler en Z3.', status: 'adapted' });
+}
+
+function computeAdjustments() {
+  const list = [];
+  const W = state.workouts;
+  const t = getTodayDayIndex();
+  const dismissed = state.dismissed || [];
+  const add = (id, text, label, run) => {
+    if (!dismissed.includes(`${state.planWeek}:${id}`)) list.push({ id, text, label, run });
+  };
+  const w0 = state.wellness;
+  const tsb = w0.source && w0.source !== 'Démo' && typeof w0.tsb === 'number' ? w0.tsb : null;
+  const rating = w0.feelingDate === localDateStr(new Date()) ? w0.fatigueRating : null;
+  const tired = (tsb !== null && tsb <= -20) || (rating !== null && rating <= 2);
+  const fresh = tsb !== null && tsb >= 10 && rating !== null && rating >= 4;
+  const why = [tsb !== null ? `TSB ${tsb}` : '', rating !== null ? `ressenti ${rating}/5` : ''].filter(Boolean).join(', ');
+  const intense = ['tempo', 'threshold', 'vo2max'];
+
+  for (let i = 0; i < t; i++) {
+    const w = W[i];
+    if (w.type === 'rest' || w.status === 'completed' || w.actual) continue;
+    const free = W.findIndex((x, j) => j >= t && x.type === 'rest' && !x.actual && x.status !== 'completed');
+    if (free >= 0) {
+      const when = free === t ? "aujourd'hui" : W[free].dayLabel.toLowerCase();
+      add(`missed:${i}`, `${w.dayLabel} : « ${w.title} » n'a pas été faite. Tu peux la reporter ${free === t ? when : 'au ' + when}.`, 'Reporter', () => swapWorkouts(i, free));
+    } else {
+      add(`missed:${i}`, `${w.dayLabel} : « ${w.title} » n'a pas été faite et il n'y a plus de jour libre cette semaine.`, 'Abandonner', () => makeRest(i));
+    }
+  }
+
+  if (tired) {
+    for (let i = t; i <= Math.min(t + 2, 6); i++) {
+      const w = W[i];
+      if (intense.includes(w.type) && w.status === 'planned') {
+        add(`lighten:${i}`, `${w.dayLabel} : « ${w.title} » est intense alors que ta forme est basse (${why}). Je propose une endurance allégée.`, 'Alléger', () => lightenWorkout(i));
+      }
+    }
+  }
+
+  if (fresh) {
+    const i = W.findIndex((x, j) => j >= t && x.type === 'endurance' && x.status === 'planned' && x.durationMin >= 60);
+    if (i >= 0) {
+      add(`upgrade:${i}`, `Tu es en forme (${why}). Ta séance « ${W[i].title} » du ${W[i].dayLabel.toLowerCase()} peut passer en tempo.`, 'Intensifier', () => upgradeWorkout(i));
+    }
+  }
+  return list;
+}
+
+function applyAdjustment(id) {
+  const p = computeAdjustments().find(x => x.id === id);
+  if (!p) return;
+  p.run();
+  saveState();
+  pushPlan();
+  renderPlan();
+  renderToday();
+  showToast('Ajustement appliqué.');
+}
+
+function dismissAdjustment(id) {
+  state.dismissed = state.dismissed || [];
+  state.dismissed.push(`${state.planWeek}:${id}`);
+  saveState();
+  renderPlan();
+}
+
+function renderAdjustments() {
+  const box = document.getElementById('plan-adjust-card');
+  const list = computeAdjustments();
+  if (!list.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.classList.remove('hidden');
+  box.innerHTML = `<h3 class="text-sm font-bold text-amber-900">Ajustements proposés</h3>` + list.map(p => `
+    <div class="bg-white/80 rounded-xl p-3 space-y-2">
+      <p class="text-xs text-slate-700">${esc(p.text)}</p>
+      <div class="flex gap-2">
+        <button data-adj-apply="${esc(p.id)}" class="bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs px-3.5 py-2 rounded-lg">${esc(p.label)}</button>
+        <button data-adj-skip="${esc(p.id)}" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs px-3.5 py-2 rounded-lg">Ignorer</button>
+      </div>
+    </div>`).join('');
+  box.querySelectorAll('[data-adj-apply]').forEach(b => b.addEventListener('click', () => applyAdjustment(b.dataset.adjApply)));
+  box.querySelectorAll('[data-adj-skip]').forEach(b => b.addEventListener('click', () => dismissAdjustment(b.dataset.adjSkip)));
+}
+
+/* ===== ANALYSE PAR IA (GEMINI) ===== */
+function mdToHtml(t) {
+  const inline = x => x.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>');
+  let html = '', inList = false;
+  for (const raw of esc(t).split('\n')) {
+    const l = raw.trim();
+    if (/^[*-] /.test(l)) {
+      if (!inList) { html += '<ul class="list-disc pl-5 space-y-1">'; inList = true; }
+      html += `<li>${inline(l.slice(2))}</li>`;
+      continue;
+    }
+    if (inList) { html += '</ul>'; inList = false; }
+    if (!l) continue;
+    const h = l.match(/^#{1,4} (.*)/);
+    html += h ? `<p class="font-bold text-slate-900 mt-2">${inline(h[1])}</p>` : `<p>${inline(l)}</p>`;
+  }
+  return inList ? html + '</ul>' : html;
+}
+
+function renderAnalysis() {
+  const out = document.getElementById('ai-output');
+  const a = state.analysis;
+  if (!a || !a.text) { out.innerHTML = ''; return; }
+  const d = new Date(a.at);
+  const when = isNaN(d) ? '' : d.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  out.innerHTML = `<p class="text-[11px] font-semibold text-slate-400">Analyse du ${when}${a.question ? ' — ' + esc(a.question) : ''}</p>` + mdToHtml(a.text);
+}
+
+function buildCoachContext() {
+  const p = state.profile;
+  const w = state.wellness;
+  const goals = { endurance: 'endurance de base', ftp: 'augmenter la FTP', cyclo: 'préparer une cyclosportive' };
+  return {
+    profil: { ftp_w: p.ftp, fc_max: p.maxHr, fc_repos: p.restingHr, poids_kg: p.weightKg, w_par_kg: Number((p.ftp / p.weightKg).toFixed(2)), objectif: goals[p.goal] || p.goal, disponibilites_min_par_jour: p.weeklyDays },
+    forme: { date: w.date, vfc_ms: w.hrv, fc_repos: w.restingHr, ctl: w.ctl, atl: w.atl, tsb: w.tsb, ressenti_1_a_5: w.fatigueRating, source: w.source },
+    historique: historyForAi(),
+    semaine_du: state.planWeek,
+    aujourdhui: state.workouts[getTodayDayIndex()].dayLabel,
+    jours: state.workouts.map(x => ({
+      jour: x.dayLabel,
+      prevu: x.type === 'rest' ? 'repos' : { type: x.type, duree_min: x.durationMin, tss: x.tss },
+      statut: x.status,
+      realise: x.actual ? { duree_min: x.actual.durationMin, tss: x.actual.tss, puissance_moy_w: x.actual.avgWatts || null, fc_moy: x.actual.avgHr || null, km: x.actual.distanceKm || null } : null
+    }))
+  };
+}
+
+async function askCoach() {
+  const key = (state.connections.geminiKey || '').trim();
+  const model = (state.connections.geminiModel || 'gemini-3.5-flash-lite').trim();
+  const out = document.getElementById('ai-output');
+  const btn = document.getElementById('btn-ai-analyze');
+  if (!key) { showToast('Ajoute d’abord ta clé Gemini dans Connexions.', 'info'); return; }
+  const question = document.getElementById('ai-question').value.trim();
+  const system = "Tu es un coach cycliste bienveillant et prudent. Tu réponds en français, en tutoyant, de façon concise (250 mots maximum). Structure : 1) Bilan de la semaine, 2) Points d'attention, 3) Conseils pour les prochains jours. Tu t'appuies uniquement sur les données JSON fournies ; si une donnée manque, dis-le au lieu d'inventer. Tu ne donnes aucun conseil médical : en cas de douleur, de fatigue anormale ou de symptôme, conseille d'en parler à un professionnel de santé. Si « historique » est fourni, compare la semaine en cours aux semaines précédentes (volume, charge, régularité) et signale une montée de charge trop rapide (plus de 10 % par semaine) ou une baisse inhabituelle ; une semaine sans prévu n'a que les sorties réelles. Termine par « Conseils indicatifs. »";
+  const prompt = 'Données :\n' + JSON.stringify(buildCoachContext()) + '\n\n' + (question ? 'Question : ' + question : 'Fais l’analyse de ma semaine.');
+  btn.disabled = true;
+  out.innerHTML = '<p class="text-xs text-slate-400">Analyse en cours…</p>';
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.5, maxOutputTokens: 2500 }
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = (data.error && data.error.message) || `HTTP ${res.status}`;
+      if (res.status === 429) throw new Error('limite gratuite atteinte : réessaie dans quelques minutes (ou demain)');
+      if (res.status === 404) throw new Error(`modèle « ${model} » introuvable : change son nom dans Connexions`);
+      throw new Error(msg);
+    }
+    const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+    const text = parts.map(x => x.text || '').join('').trim();
+    if (!text) throw new Error((data.promptFeedback && data.promptFeedback.blockReason) ? 'réponse bloquée par Gemini' : 'réponse vide, réessaie');
+    state.analysis = { at: new Date().toISOString(), question, text };
+    saveState();
+    renderAnalysis();
+    sbPutState('analysis', state.analysis).catch(e => console.warn(e));
+  } catch (e) {
+    out.innerHTML = `<p class="text-xs text-rose-700">Analyse impossible : ${esc(e.message)}</p>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ===== HISTORIQUE DES SEMAINES ===== */
+function aggregateDay(list) {
+  const sec = list.reduce((t, a) => t + (a.moving_time || 0), 0);
+  const wavg = key => {
+    const items = list.filter(a => a[key] > 0);
+    const t = items.reduce((x, a) => x + (a.moving_time || 0), 0);
+    return t > 0 ? Math.round(items.reduce((x, a) => x + a[key] * (a.moving_time || 0), 0) / t) : 0;
+  };
+  return {
+    name: list[0].name || '',
+    durationMin: Math.round(sec / 60),
+    tss: Math.round(list.reduce((t, a) => t + (a.icu_training_load || 0), 0)),
+    distanceKm: Math.round(list.reduce((t, a) => t + (a.distance || 0), 0) / 100) / 10,
+    avgWatts: wavg('icu_average_watts') || wavg('average_watts'),
+    avgHr: wavg('average_heartrate')
+  };
+}
+
+function weekStats(days) {
+  const sum = key => days.reduce((t, d) => t + (d[key] || 0), 0);
+  const withW = days.filter(d => d.avgWatts > 0);
+  const wMin = withW.reduce((t, d) => t + d.durationMin, 0);
+  return {
+    actualDays: days.length,
+    actualMin: sum('durationMin'),
+    actualTss: sum('tss'),
+    km: Math.round(sum('distanceKm') * 10) / 10,
+    avgWatts: wMin > 0 ? Math.round(withW.reduce((t, d) => t + d.avgWatts * d.durationMin, 0) / wMin) : 0
+  };
+}
+
+function sameExceptU(a, b) {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  keys.delete('u');
+  for (const k of keys) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return false;
+  return true;
+}
+
+function mergeHistory(a, b) {
+  const m = {};
+  [...(a || []), ...(b || [])].forEach(h => {
+    if (h && h.week && (!m[h.week] || (h.u || '') > (m[h.week].u || ''))) m[h.week] = h;
+  });
+  return Object.values(m).sort((x, y) => y.week.localeCompare(x.week)).slice(0, 26);
+}
+
+function updateHistory() {
+  const wk = state.planWeek;
+  if (!wk || !state.workouts || state.workouts.length !== 7) return false;
+  state.history = state.history || [];
+  const planned = state.workouts.filter(w => w.type !== 'rest');
+  const sum = (list, key) => list.reduce((t, w) => t + (w[key] || 0), 0);
+  const entry = {
+    week: wk,
+    plannedSessions: planned.length,
+    plannedMin: sum(planned, 'durationMin'),
+    plannedTss: sum(planned, 'tss'),
+    doneSessions: planned.filter(w => w.status === 'completed').length,
+    ...weekStats(state.workouts.filter(w => w.actual).map(w => w.actual))
+  };
+  const w0 = state.wellness;
+  if (w0.source && w0.source !== 'Démo') { entry.ctl = w0.ctl; entry.atl = w0.atl; entry.tsb = w0.tsb; }
+  const prev = state.history.find(h => h.week === wk);
+  const merged = { ...(prev || {}), ...entry };
+  if (prev && sameExceptU(prev, merged)) return false;
+  merged.u = new Date().toISOString();
+  state.history = mergeHistory(state.history, [merged]);
+  saveState();
+  return true;
+}
+
+async function backfillHistory(force) {
+  const { intervalsAthleteId: id, intervalsApiKey: apiKey } = state.connections;
+  if (!id || !apiKey) return;
+  if (!force && state.lastBackfill && Date.now() - Date.parse(state.lastBackfill) < 6 * 3600 * 1000) return;
+  try {
+    const WEEKS = 8;
+    const startMonday = mondayOf(new Date(Date.now() - (WEEKS - 1) * 7 * 86400000));
+    const res = await fetch(`https://intervals.icu/api/v1/athlete/${encodeURIComponent(id)}/activities?oldest=${startMonday}&newest=${localDateStr(new Date())}`, {
+      headers: { 'Authorization': 'Basic ' + btoa('API_KEY:' + apiKey) }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const acts = (await res.json()).filter(a => /ride/i.test(a.type || ''));
+    const byDate = {};
+    acts.forEach(a => {
+      const d = String(a.start_date_local || '').slice(0, 10);
+      if (d.length === 10) (byDate[d] = byDate[d] || []).push(a);
+    });
+    const byWeek = {};
+    Object.keys(byDate).forEach(d => {
+      const [y, m, dd] = d.split('-').map(Number);
+      const wk = mondayOf(new Date(y, m - 1, dd));
+      (byWeek[wk] = byWeek[wk] || []).push(aggregateDay(byDate[d]));
+    });
+    let changed = false;
+    const [sy, sm, sd] = startMonday.split('-').map(Number);
+    for (let k = 0; k < WEEKS; k++) {
+      const wk = localDateStr(new Date(sy, sm - 1, sd + 7 * k));
+      const prev = (state.history || []).find(h => h.week === wk);
+      const merged = { ...(prev || {}), week: wk, ...weekStats(byWeek[wk] || []) };
+      if (!prev || !sameExceptU(prev, merged)) {
+        merged.u = new Date().toISOString();
+        state.history = mergeHistory(state.history, [merged]);
+        changed = true;
+      }
+    }
+    state.lastBackfill = new Date().toISOString();
+    saveState();
+    renderHistory();
+    if (changed && sbConfig().ok) await sbPutState('history', { weeks: state.history });
+    if (force) showToast('Historique des 8 dernières semaines mis à jour.', 'info');
+  } catch (e) {
+    console.warn('Historique :', e);
+    if (force) showToast('Historique impossible : ' + e.message, 'error');
+  }
+}
+
+function renderHistory() {
+  const box = document.getElementById('history-list');
+  const rows = (state.history || []).slice(0, 8);
+  if (!rows.length) {
+    box.innerHTML = '<p class="text-xs text-slate-400">L’historique se construit au fil des semaines. Importe tes sorties depuis Intervals.icu pour le remplir.</p>';
+    return;
+  }
+  const max = Math.max(1, ...rows.map(h => h.actualTss || 0), ...rows.map(h => h.plannedTss || 0));
+  box.innerHTML = rows.map(h => {
+    const [y, m, d] = h.week.split('-').map(Number);
+    const label = new Date(y, m - 1, d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    const pct = Math.round(((h.actualTss || 0) / max) * 100);
+    const current = h.week === state.planWeek;
+    return `<div class="flex items-center gap-3">
+      <span class="w-16 shrink-0 text-xs font-bold ${current ? 'text-brand-600' : 'text-slate-700'}">${label}</span>
+      <div class="flex-1 h-3 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-brand-500" style="width:${pct}%"></div></div>
+      <span class="shrink-0 text-right text-[11px] font-semibold text-slate-600">${h.actualTss || 0} TSS · ${h.actualDays || 0} j · ${h.km || 0} km</span>
+    </div>`;
+  }).join('') + '<p class="text-[11px] text-slate-400 pt-1">Semaine en cours en orange foncé dans la date. TSS réalisé, jours avec sortie, kilomètres.</p>';
+}
+
+function historyForAi() {
+  const past = (state.history || []).filter(h => h.week < state.planWeek).slice(0, 8);
+  const last4 = past.slice(0, 4);
+  return {
+    semaines_passees: past.map(h => ({
+      semaine_du: h.week,
+      seances_prevues: h.plannedSessions ?? null,
+      tss_prevu: h.plannedTss ?? null,
+      tss_realise: h.actualTss,
+      jours_avec_sortie: h.actualDays,
+      minutes: h.actualMin,
+      km: h.km,
+      puissance_moy_w: h.avgWatts || null,
+      ctl: h.ctl ?? null,
+      tsb: h.tsb ?? null
+    })),
+    tss_realise_moyen_4_semaines: last4.length ? Math.round(last4.reduce((t, h) => t + (h.actualTss || 0), 0) / last4.length) : null
+  };
+}
+
+async function importActivities(manual) {
+  const { intervalsAthleteId: id, intervalsApiKey: apiKey } = state.connections;
+  if (!id || !apiKey) {
+    if (manual) showToast('Renseigne d’abord Intervals.icu dans Connexions.', 'info');
+    return;
+  }
+  try {
+    const oldest = state.planWeek || mondayOf();
+    const newest = localDateStr(new Date());
+    const res = await fetch(`https://intervals.icu/api/v1/athlete/${encodeURIComponent(id)}/activities?oldest=${oldest}&newest=${newest}`, {
+      headers: { 'Authorization': 'Basic ' + btoa('API_KEY:' + apiKey) }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const acts = (await res.json()).filter(a => /ride/i.test(a.type || ''));
+    const [oy, om, od] = oldest.split('-').map(Number);
+    const byDay = {};
+    acts.forEach(a => {
+      const [y, m, d] = String(a.start_date_local || '').slice(0, 10).split('-').map(Number);
+      if (!y) return;
+      const i = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(oy, om - 1, od)) / 86400000);
+      if (i >= 0 && i < 7) (byDay[i] = byDay[i] || []).push(a);
+    });
+    const before = JSON.stringify(state.workouts);
+    state.workouts.forEach((w, i) => {
+      const list = byDay[i];
+      if (!list) { delete w.actual; return; }
+      w.actual = aggregateDay(list);
+      if (w.type !== 'rest' && w.status !== 'completed') w.status = 'completed';
+    });
+    const changed = JSON.stringify(state.workouts) !== before;
+    saveState();
+    renderPlan();
+    renderToday();
+    if (changed) pushPlan();
+    if (manual) showToast(acts.length ? `${acts.length} sortie(s) de la semaine importée(s).` : 'Aucune sortie vélo cette semaine.', 'info');
+  } catch (e) {
+    console.warn('Import sorties :', e);
+    if (manual) showToast('Import impossible : ' + e.message, 'error');
+  }
 }
 
 function openWorkoutModal(idx) {
@@ -854,6 +1347,7 @@ function openWorkoutModal(idx) {
       <span class="text-brand-600">Charge : ${w.tss} TSS</span>
     </div>
     ${renderWorkoutChart(w.steps, 'h-24')}
+    ${actualBlockHtml(w)}
     ${w.steps.length > 0 ? `
     <div class="flex flex-wrap gap-2 pt-2">
       ${w.type !== 'recovery' && w.status !== 'completed' ? `
@@ -864,6 +1358,7 @@ function openWorkoutModal(idx) {
         <i data-lucide="download" class="w-4 h-4"></i> Exporter .ZWO
       </button>
     </div>` : ''}
+    ${w.type !== 'rest' && w.status !== 'completed' ? moveBlockHtml(idx) : ''}
   `;
 
   modal.classList.remove('hidden');
@@ -874,6 +1369,7 @@ function openWorkoutModal(idx) {
   if (btnAdapt) btnAdapt.onclick = () => { adaptWorkoutForFatigue(idx); openWorkoutModal(idx); };
   const btnExport = document.getElementById('modal-export-btn');
   if (btnExport) btnExport.onclick = () => exportWorkoutToZWO(w);
+  document.querySelectorAll('.move-day-btn').forEach(b => { b.onclick = () => moveWorkout(idx, Number(b.dataset.to)); });
 }
 
 /* ===== ONGLET 3 : ZONES & PROFIL ===== */
@@ -956,6 +1452,11 @@ function renderConnections() {
   document.getElementById('intervals-api-key').value = state.connections.intervalsApiKey || '';
   document.getElementById('supabase-url').value = state.connections.supabaseUrl || '';
   document.getElementById('supabase-anon-key').value = state.connections.supabaseAnonKey || '';
+  document.getElementById('gemini-key').value = state.connections.geminiKey || '';
+  document.getElementById('gemini-model').value = state.connections.geminiModel || 'gemini-3.5-flash-lite';
+  const gBadge = document.getElementById('gemini-status-badge');
+  gBadge.textContent = state.connections.geminiKey ? 'Configuré' : 'Non configuré';
+  gBadge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full ' + (state.connections.geminiKey ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600');
 
   const iBadge = document.getElementById('intervals-status-badge');
   if (state.connections.intervalsAthleteId && state.connections.intervalsApiKey) {
@@ -1032,6 +1533,7 @@ async function syncIntervalsICU() {
     fb.className = 'text-xs p-3 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800';
     fb.textContent = `Succès ! Données du ${state.wellness.date} synchronisées (VFC: ${state.wellness.hrv} ms, FC repos: ${state.wellness.restingHr} bpm, TSB: ${state.wellness.tsb}).`;
     showToast('Données Intervals.icu synchronisées !');
+    importActivities(false);
   } catch (err) {
     fb.className = 'text-xs p-3 rounded-xl border bg-rose-50 border-rose-200 text-rose-800';
     fb.textContent = `Impossible de contacter Intervals.icu (${err.message}). Vérifie ton ID/Clé API ou les restrictions CORS de ton navigateur. Tu peux utiliser "Charger des données de test" en attendant.`;
@@ -1130,9 +1632,12 @@ async function sbGetState(id) {
 }
 
 async function pushPlan() {
+  const historyChanged = updateHistory();
   if (!sbConfig().ok) return;
-  try { await sbPutState('plan', { week: state.planWeek, workouts: state.workouts }); }
-  catch (e) { console.warn(e); showToast('Synchro des séances échouée : ' + e.message, 'error'); }
+  try {
+    await sbPutState('plan', { week: state.planWeek, workouts: state.workouts });
+    if (historyChanged) await sbPutState('history', { weeks: state.history });
+  } catch (e) { console.warn(e); showToast('Synchro des séances échouée : ' + e.message, 'error'); }
 }
 
 async function pushWellness() {
@@ -1144,6 +1649,13 @@ async function pushWellness() {
 async function pullSharedState() {
   const plan = await sbGetState('plan');
   const wl = await sbGetState('wellness');
+  const an = await sbGetState('analysis');
+  if (an && an.text) state.analysis = an;
+  const hs = await sbGetState('history');
+  state.history = mergeHistory(state.history, hs && hs.weeks);
+  if ((!hs || !Array.isArray(hs.weeks) || JSON.stringify(hs.weeks) !== JSON.stringify(state.history)) && state.history.length) {
+    await sbPutState('history', { weeks: state.history });
+  }
   if (wl && typeof wl === 'object') state.wellness = { ...state.wellness, ...wl };
   let found = false;
   if (plan && plan.week === mondayOf() && Array.isArray(plan.workouts) && plan.workouts.length === 7) {
@@ -1279,6 +1791,15 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('btn-sync-intervals').addEventListener('click', syncIntervalsICU);
+  document.getElementById('btn-import-activities').addEventListener('click', () => importActivities(true).then(() => backfillHistory(true)));
+  document.getElementById('btn-ai-analyze').addEventListener('click', askCoach);
+  document.getElementById('btn-save-gemini').addEventListener('click', () => {
+    state.connections.geminiKey = document.getElementById('gemini-key').value.trim();
+    state.connections.geminiModel = document.getElementById('gemini-model').value.trim() || 'gemini-3.5-flash-lite';
+    saveState();
+    renderConnections();
+    showToast('Clé Gemini enregistrée sur cet appareil.');
+  });
   document.getElementById('btn-load-demo-wellness').addEventListener('click', () => {
     state.wellness = {
       date: new Date().toISOString().split('T')[0],
@@ -1312,7 +1833,7 @@ document.addEventListener('DOMContentLoaded', () => {
   syncAllFromSupabase().catch(e => {
     console.warn('Synchro Supabase :', e);
     showToast('Synchro Supabase impossible : ' + e.message, 'error');
-  });
+  }).then(() => importActivities(false)).then(() => backfillHistory(false));
 
   if (state.wellness.source && state.wellness.source !== 'Démo') {
     updateSyncBadges(state.wellness.source);
