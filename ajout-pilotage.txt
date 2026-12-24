@@ -1,0 +1,139 @@
+<script>
+/* ===== AJOUT : objectifs Force / Vitesse, bloc de 4 semaines, cadence ===== */
+(function () {
+  const PERF = { force: 'Progresser en force (montées et relances)', vitesse: 'Progresser en vitesse moyenne', forcevitesse: 'Force + vitesse' };
+  const sel = document.getElementById('input-goal');
+  Object.entries(PERF).forEach(([k, v]) => { sel.add(new Option(v, k)); VALID_GOALS.push(k); });
+
+  // 0, 1, 2 = semaines qui montent ; 3 = semaine allégée. Semaine 1 : 28/12/2026.
+  function blocInfo() {
+    const n = Math.round((Date.parse(mondayOf()) - Date.parse('2026-12-28')) / 604800000);
+    return { semaine: ((n % 4) + 4) % 4, numero: Math.floor(n / 4) };
+  }
+
+  const st = (min, p, label, cad) => ({ durationSec: Math.round(min * 60), powerLow: p - 0.01, powerHigh: p + 0.01, label, cadence: cad });
+
+  function session(kind, dur, s) {
+    const warm = dur >= 60 ? 15 : 10, cool = 8, room = dur - warm - cool;
+    const steps = [st(warm, 0.62, 'Échauffement progressif', 85)];
+    if (kind === 'relances') {
+      let series = [2, 2, 2, 1][s];
+      const reps = [8, 8, 10, 6][s];
+      if (series * reps + (series - 1) * 5 > room) series = 1;
+      for (let j = 0; j < series; j++) {
+        if (j) steps.push(st(5, 0.60, 'Récupération', 85));
+        for (let i = 0; i < Math.min(reps, Math.floor(room)); i++) {
+          steps.push(st(0.5, 1.25, 'Relance forte'), st(0.5, 0.50, 'Souple', 90));
+        }
+      }
+    } else {
+      const force = kind === 'force';
+      let [reps, work] = force ? [[4, 6], [4, 8], [3, 12], [3, 5]][s] : [[3, 12], [3, 15], [2, 20], [2, 10]][s];
+      const rest = force ? 3 : 5;
+      while (reps > 1 && reps * work + (reps - 1) * rest > room) reps--;
+      work = Math.min(work, Math.max(5, room));
+      for (let i = 0; i < reps; i++) {
+        if (i) steps.push(st(rest, 0.55, 'Récupération', 90));
+        steps.push(force ? st(work, 0.85, 'Force (gros braquet, assis)', 60) : st(work, 0.91, 'Allure soutenue', 90));
+      }
+    }
+    const used = steps.reduce((t, x) => t + x.durationSec, 0) / 60;
+    const left = s === 3 ? Math.min(10, dur - used - cool) : dur - used - cool;
+    if (left >= 3) steps.push(st(left, 0.66, 'Endurance', 85));
+    steps.push(st(cool, 0.50, 'Retour au calme', 85));
+    return steps;
+  }
+
+  const INFO = {
+    force: ['tempo', 'Force en montée', 'Gros braquet, 55-65 tr/min, assis, buste stable. Si le genou fait mal, remonte la cadence ou arrête.'],
+    relances: ['vo2max', 'Relances', '30 s très fort puis 30 s souple, aux sensations (le cœur réagit trop lentement).'],
+    vitesse: ['threshold', 'Vitesse moyenne', 'Effort soutenu et régulier à 85-95 tr/min, vers 128-136 bpm sur la route.'],
+    longue: ['endurance', 'Sortie longue en endurance', 'En aisance : tu dois pouvoir parler.'],
+    facile: ['recovery', 'Sortie facile', 'Très souple, pour récupérer.']
+  };
+
+  const oldPlan = generateWeeklyPlan;
+  generateWeeklyPlan = function (profile) {
+    if (!PERF[profile.goal]) return oldPlan(profile);
+    const { semaine: s, numero } = blocInfo();
+    const mins = DAY_KEYS.map(k => Number(profile.weeklyDays[k] || 0));
+    const active = mins.map((m, i) => i).filter(i => mins[i] >= 20);
+    const long = active.length > 1 ? active.reduce((a, b) => mins[b] >= mins[a] ? b : a) : -1;
+    let hard = profile.goal === 'force' ? ['force', 'relances']
+      : profile.goal === 'vitesse' ? ['vitesse', 'relances']
+      : [(((numero % 2) + 2) % 2) ? 'relances' : 'force', 'vitesse'];
+    if (s === 3) hard = hard.slice(0, 1);
+    const kinds = {};
+    let last = -9;
+    active.forEach(i => {
+      if (i === long) kinds[i] = 'longue';
+      else if (hard.length && i - last > 1) { kinds[i] = hard.shift(); last = i; }
+      else kinds[i] = 'facile';
+    });
+    return DAY_KEYS.map((dayKey, i) => {
+      const base = { id: `w-${dayKey}-${Date.now()}`, dayKey, dayLabel: DAY_LABELS[dayKey], status: 'planned', bloc: s + 1 };
+      const k = kinds[i];
+      if (!k) return { ...base, title: 'Repos & Récupération', type: 'rest', durationMin: 0, tss: 0, description: 'Journée off pour assimiler.', steps: [] };
+      const [type, title, desc] = INFO[k];
+      let dur = mins[i];
+      let steps;
+      if (k === 'longue' || k === 'facile') {
+        if (s === 3) dur = Math.max(20, Math.round(dur * 0.75));
+        steps = buildWorkoutSteps(type, dur);
+      } else {
+        dur = Math.max(40, dur);
+        steps = session(k, dur, s);
+        dur = Math.round(steps.reduce((t, x) => t + x.durationSec, 0) / 60);
+      }
+      return { ...base, title: `${title} (sem. ${s + 1}/4)`, type, durationMin: dur, steps, tss: calculateTSS(steps), description: desc };
+    });
+  };
+
+  exportWorkoutToZWO = function (w) {
+    if (!w || !w.steps || !w.steps.length) return showToast('Aucune séance à exporter.', 'info');
+    const xmlSteps = w.steps.map(x => {
+      const cad = x.cadence ? ` Cadence="${x.cadence}"` : '';
+      const d = Math.round(x.durationSec);
+      return x.powerHigh - x.powerLow > 0.04
+        ? `    <Ramp Duration="${d}" PowerLow="${x.powerLow.toFixed(2)}" PowerHigh="${x.powerHigh.toFixed(2)}"${cad}/>`
+        : `    <SteadyState Duration="${d}" Power="${((x.powerLow + x.powerHigh) / 2).toFixed(2)}"${cad}/>`;
+    }).join('\n');
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<workout_file>\n  <author>Pilotage</author>\n  <name>${esc(w.title)}</name>\n  <description>${esc(w.description)}</description>\n  <sportType>bike</sportType>\n  <workout>\n${xmlSteps}\n  </workout>\n</workout_file>`;
+    const url = URL.createObjectURL(new Blob([xml], { type: 'application/octet-stream' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pilotage-${w.dayKey}-${w.type}.zwo`;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+    showToast(`Fichier ${a.download} téléchargé !`);
+  };
+
+  const oldModal = openWorkoutModal;
+  openWorkoutModal = function (i) {
+    oldModal(i);
+    const w = state.workouts[i];
+    if (!w.steps.length) return;
+    const lines = w.steps.map(x => `<li>${x.durationSec < 60 ? x.durationSec + ' s' : Math.round(x.durationSec / 60) + ' min'} · ${x.label} · ${Math.round((x.powerLow + x.powerHigh) / 2 * state.profile.ftp)} W${x.cadence ? ' · ' + x.cadence + ' tr/min' : ''}</li>`).join('');
+    document.getElementById('modal-body').insertAdjacentHTML('beforeend', `<details class="text-xs text-slate-700"><summary class="font-bold cursor-pointer">Détail des blocs</summary><ul class="mt-2 space-y-1">${lines}</ul></details>`);
+  };
+
+  const oldContext = buildCoachContext;
+  buildCoachContext = function () {
+    const c = oldContext();
+    if (!PERF[state.profile.goal]) return c;
+    const kmh = (km, min) => km && min ? Math.round(km / min * 600) / 10 : null;
+    c.profil.objectif = PERF[state.profile.goal];
+    c.semaine_du_bloc = blocInfo().semaine + 1 + ' sur 4 (la 4e est allégée)';
+    c.historique.semaines_passees.forEach(h => { h.vitesse_moy_kmh = kmh(h.km, h.minutes); });
+    c.jours.forEach(j => { if (j.realise) j.realise.vitesse_moy_kmh = kmh(j.realise.km, j.realise.duree_min); });
+    c.consignes_coach = "Ajoute une partie « Conseils d'entraîneur » : 3 conseils précis pour l'objectif (cadence, braquet, position, gestion de l'effort en montée, relances), reliés aux sorties réelles. La puissance extérieure est estimée (pas de capteur) et la vitesse dépend du vent et du relief : reste prudent dans les comparaisons. 350 mots maximum.";
+    return c;
+  };
+
+  // Lundi : la 1re partie de l'app a créé la semaine sans cet ajout, on la refait.
+  if (PERF[state.profile.goal] && !state.workouts.some(w => w.bloc) && state.workouts.every(w => w.status === 'planned' && !w.actual)) {
+    state.workouts = generateWeeklyPlan(state.profile);
+    saveState();
+  }
+})();
+</script>
